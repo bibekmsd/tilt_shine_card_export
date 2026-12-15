@@ -3,9 +3,19 @@
 Export and share [`tilt_shine_card`](https://github.com/bibekmsd/tilt_shine_card)
 cards as **PNG**, **animated GIF** and **animated PNG**, with motion presets.
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/bibekmsd/tilt_shine_card_export/main/screenshots/recorded_spin.gif" width="300" alt="A spin recorded with recordGif.">
+</p>
+
 This is a separate package so the core stays dependency-free: it adds
 [`image`](https://pub.dev/packages/image) for encoding and
 [`share_plus`](https://pub.dev/packages/share_plus) for the share sheet.
+
+## Install
+
+```sh
+flutter pub add tilt_shine_card tilt_shine_card_export
+```
 
 ## Share
 
@@ -36,8 +46,24 @@ final Uint8List apng = await controller.recordApng(
 ```
 
 The card must be on screen while recording. It moves on its own, ignores
-touches until done, and then returns to where it was. Encoding runs in a
-background isolate.
+touches until done, and then returns to where it was, also when recording
+fails or is cancelled. Encoding runs in a background isolate. Everything
+happens on the device; only the share sheet hands the file to other apps.
+
+### Cancelling and memory
+
+```dart
+final recorder = CardRecorder(controller);
+final future = recorder.recordGif();
+// ...
+recorder.cancel(); // future throws CardRecordingCancelled
+
+CardRecorder.estimateMemory(cardSize: const Size(240, 340)); // ~50 MB
+```
+
+Frames are kept in memory until encoded, so a recording is limited to
+`CardRecorder.maxFrames` (200: 10 s at 20 fps). Lower `pixelRatio`, `fps` or
+`duration` on low-end devices.
 
 ## Motions
 
@@ -73,3 +99,8 @@ frames and pass them to the video encoder of your choice.
 cd example
 flutter run
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE). Issues:
+[GitHub](https://github.com/bibekmsd/tilt_shine_card_export/issues).

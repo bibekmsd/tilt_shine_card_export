@@ -97,6 +97,56 @@ void main() {
     );
   });
 
+  testWidgets('cancel stops recording and restores the card', (tester) async {
+    final controller = TiltShineController();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 80,
+            height: 100,
+            child: TiltShineCard(
+              controller: controller,
+              child: const ColoredBox(color: Colors.teal),
+            ),
+          ),
+        ),
+      ),
+    );
+    late CardRecorder recorder;
+    var frames = 0;
+    recorder = CardRecorder(
+      controller,
+      waitForFrame: () async {
+        if (++frames == 3) recorder.cancel();
+      },
+    );
+    Object? error;
+    await tester.runAsync(() async {
+      try {
+        await recorder.recordFrames(fps: 10);
+      } catch (e) {
+        error = e;
+      }
+    });
+    expect(error, isA<CardRecordingCancelled>());
+    expect(frames, 3);
+    expect(recorder.isRecording, isFalse);
+    expect(controller.tilt, Offset.zero);
+    expect(controller.isFrozen, isFalse);
+  });
+
+  test('limits frame count and estimates memory', () {
+    final recorder = CardRecorder(TiltShineController());
+    expect(
+      () => recorder.recordFrames(duration: const Duration(seconds: 20)),
+      throwsArgumentError,
+    );
+    final bytes = CardRecorder.estimateMemory(cardSize: const Size(240, 340));
+    // About 50 MB for 40 frames of a 240x340 card at 1.5x, with padding.
+    expect(bytes, inInclusiveRange(40e6, 60e6));
+  });
+
   testWidgets('records a card and restores it afterwards', (tester) async {
     final controller = TiltShineController();
     await tester.pumpWidget(

@@ -24,6 +24,16 @@ class CardFrame {
   final int height;
 }
 
+/// Thrown by [CardRecorder] when a recording is cancelled with
+/// [CardRecorder.cancel].
+class CardRecordingCancelled implements Exception {
+  /// Creates the exception.
+  const CardRecordingCancelled();
+
+  @override
+  String toString() => 'CardRecordingCancelled';
+}
+
 /// Records a [TiltShineCard] performing a [CardMotion] and encodes the
 /// result as an animated GIF or animated PNG.
 ///
@@ -49,6 +59,39 @@ class CardRecorder {
 
   final Future<void> Function() _waitForFrame;
 
+  bool _recording = false;
+  bool _cancelRequested = false;
+
+  /// The most frames one recording may hold (10 s at 20 fps), to bound
+  /// memory on low-end devices. At the default size a frame is roughly
+  /// 0.5 to 1.5 MB of raw pixels; see [estimateMemory].
+  static const int maxFrames = 200;
+
+  /// Whether a recording is in progress.
+  bool get isRecording => _recording;
+
+  /// Stops the current recording. The pending call throws
+  /// [CardRecordingCancelled] and the card returns to where it was.
+  void cancel() {
+    if (_recording) _cancelRequested = true;
+  }
+
+  /// Approximate memory, in bytes, that raw frames of a card of logical
+  /// [cardSize] need, before encoding. Padding around the card is included
+  /// roughly.
+  static int estimateMemory({
+    required Size cardSize,
+    Duration duration = const Duration(seconds: 2),
+    int fps = 20,
+    double pixelRatio = 1.5,
+  }) {
+    final padded = cardSize * 1.3;
+    final pixels =
+        (padded.width * pixelRatio).ceil() *
+        (padded.height * pixelRatio).ceil();
+    return pixels * 4 * frameCount(duration, fps);
+  }
+
   static Future<void> _nextFrame() async {
     WidgetsBinding.instance.scheduleFrame();
     await WidgetsBinding.instance.endOfFrame;
@@ -70,6 +113,17 @@ class CardRecorder {
     assert(fps > 0 && fps <= 50, 'fps must be between 1 and 50');
     final m = motion ?? CardMotion.orbit();
     final count = frameCount(duration, fps);
+    if (count > maxFrames) {
+      throw ArgumentError(
+        '$count frames requested; the maximum is $maxFrames. '
+        'Shorten the duration or lower the fps.',
+      );
+    }
+    if (_recording) {
+      throw StateError('This recorder is already recording.');
+    }
+    _recording = true;
+    _cancelRequested = false;
     final startTilt = controller.tilt;
     final startSpin = controller.spin;
     final wasFrozen = controller.isFrozen;
@@ -78,6 +132,7 @@ class CardRecorder {
     controller.freeze();
     try {
       for (var i = 0; i < count; i++) {
+        if (_cancelRequested) throw const CardRecordingCancelled();
         final pose = m.poseAt(i / count);
         controller
           ..setTilt(pose.tilt, animate: false)
@@ -105,7 +160,10 @@ class CardRecorder {
         }
         onProgress?.call((i + 1) / count * 0.8);
       }
+      if (_cancelRequested) throw const CardRecordingCancelled();
     } finally {
+      _recording = false;
+      _cancelRequested = false;
       controller
         ..setTilt(startTilt, animate: false)
         ..spinTo(startSpin, animate: false);
