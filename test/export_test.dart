@@ -1,0 +1,153 @@
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
+import 'package:tilt_shine_card/tilt_shine_card.dart';
+import 'package:tilt_shine_card_export/tilt_shine_card_export.dart';
+
+CardFrame _solid(int w, int h, List<int> rgba) {
+  final bytes = Uint8List(w * h * 4);
+  for (var i = 0; i < bytes.length; i += 4) {
+    bytes.setRange(i, i + 4, rgba);
+  }
+  return CardFrame(bytes, w, h);
+}
+
+void main() {
+  group('CardMotion', () {
+    final presets = {
+      'sway': CardMotion.sway(),
+      'orbit': CardMotion.orbit(),
+      'nod': CardMotion.nod(),
+    };
+    for (final e in presets.entries) {
+      test('${e.key} loops seamlessly', () {
+        final a = e.value.poseAt(0);
+        final b = e.value.poseAt(1);
+        expect((a.tilt - b.tilt).distance, lessThan(1e-9));
+      });
+    }
+
+    test('spin turns', () {
+      final m = CardMotion.spin(turns: 2);
+      expect(m.poseAt(0.5).spin, 360);
+      expect(m.poseAt(1).spin, 720);
+    });
+
+    test('orbit stays within its radius', () {
+      final m = CardMotion.orbit(radius: 0.5);
+      for (var t = 0.0; t < 1; t += 0.05) {
+        expect(m.poseAt(t).tilt.distance, closeTo(0.5, 1e-9));
+      }
+    });
+  });
+
+  test('frameCount', () {
+    expect(CardRecorder.frameCount(const Duration(seconds: 2), 20), 40);
+    expect(CardRecorder.frameCount(Duration.zero, 20), 1);
+  });
+
+  test('encodes an animated GIF on a background', () async {
+    final frames = [
+      _solid(8, 6, [255, 0, 0, 255]),
+      _solid(8, 6, [0, 0, 255, 0]), // fully transparent
+    ];
+    final gif = await encodeFrames(
+      frames,
+      fps: 20,
+      background: const Color(0xFF00FF00),
+      dither: false,
+    );
+    final decoded = img.decodeGif(gif)!;
+    expect(decoded.numFrames, 2);
+    expect(decoded.width, 8);
+    expect(decoded.height, 6);
+    expect(decoded.frames[0].frameDuration, 50);
+    final p0 = decoded.frames[0].getPixel(1, 1);
+    expect([p0.r, p0.g, p0.b], [255, 0, 0]);
+    // Transparent pixels become the background.
+    final p1 = decoded.frames[1].getPixel(1, 1);
+    expect([p1.r, p1.g, p1.b], [0, 255, 0]);
+  });
+
+  test('encodes an animated PNG with transparency', () async {
+    final frames = [
+      _solid(4, 4, [255, 255, 255, 128]),
+      _solid(4, 4, [0, 0, 0, 255]),
+      _solid(4, 4, [10, 20, 30, 255]),
+    ];
+    final png = await encodeFrames(
+      frames,
+      fps: 10,
+      format: CardAnimationFormat.apng,
+    );
+    final decoded = img.decodePng(png)!;
+    expect(decoded.numFrames, 3);
+    expect(decoded.frames[0].getPixel(0, 0).a, 128);
+  });
+
+  test('rejects frames of different sizes', () {
+    expect(
+      encodeFrames([
+        _solid(2, 2, [0, 0, 0, 255]),
+        _solid(3, 2, [0, 0, 0, 255]),
+      ], fps: 10),
+      throwsArgumentError,
+    );
+  });
+
+  testWidgets('records a card and restores it afterwards', (tester) async {
+    final controller = TiltShineController();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Material(
+          child: Center(
+            child: SizedBox(
+              width: 120,
+              height: 160,
+              child: TiltShineCard(
+                controller: controller,
+                shine: const ShineConfig.holographic(useShader: false),
+                child: const ColoredBox(color: Colors.indigo),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    controller.setTilt(const Offset(0.2, 0.1), animate: false);
+    await tester.pump();
+
+    final poses = <CardPose>[];
+    final recorder = CardRecorder(
+      controller,
+      waitForFrame: () async {
+        poses.add(CardPose(tilt: controller.tilt, spin: controller.spin));
+      },
+    );
+    var lastProgress = 0.0;
+    final gif = await tester.runAsync(
+      () => recorder.recordGif(
+        motion: CardMotion.spin(),
+        duration: const Duration(milliseconds: 400),
+        fps: 10,
+        pixelRatio: 1,
+        onProgress: (p) => lastProgress = p,
+      ),
+    );
+
+    expect(poses, hasLength(4));
+    expect(poses[1].spin, 90);
+    expect(poses[2].spin, 180);
+    expect(lastProgress, 1);
+    final decoded = img.decodeGif(gif!)!;
+    expect(decoded.numFrames, 4);
+    expect(decoded.width, greaterThan(120));
+
+    // Back where it started, and input works again.
+    expect(controller.tilt, const Offset(0.2, 0.1));
+    expect(controller.spin, 0);
+    expect(controller.isFrozen, isFalse);
+  });
+}
