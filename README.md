@@ -1,6 +1,11 @@
 # tilt_shine_card_export
 
-Export and share [`tilt_shine_card`](https://github.com/bibekmsd/tilt_shine_card)
+[![pub package](https://img.shields.io/pub/v/tilt_shine_card_export.svg)](https://pub.dev/packages/tilt_shine_card_export)
+[![pub points](https://img.shields.io/pub/points/tilt_shine_card_export)](https://pub.dev/packages/tilt_shine_card_export/score)
+[![CI](https://github.com/bibekmsd/tilt_shine_card_export/actions/workflows/ci.yml/badge.svg)](https://github.com/bibekmsd/tilt_shine_card_export/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+Export and share [`tilt_shine_card`](https://pub.dev/packages/tilt_shine_card)
 cards as **PNG**, **animated GIF** and **animated PNG**, with motion presets.
 
 <p align="center">
@@ -99,6 +104,14 @@ frames and pass them to the video encoder of your choice.
 cd example
 flutter run
 ```
+
+## Related packages
+
+| Package | What it does |
+| --- | --- |
+| [`tilt_shine_card`](https://pub.dev/packages/tilt_shine_card) | The core: 3D tilt, shine, parallax, spin and PNG capture |
+| [`tilt_shine_card_sensors`](https://pub.dev/packages/tilt_shine_card_sensors) | Tilt cards with the gyroscope and accelerometer |
+| [`tilt_shine_card_export`](https://pub.dev/packages/tilt_shine_card_export) | Animated GIF and APNG export, plus sharing |
 
 ## License
 
