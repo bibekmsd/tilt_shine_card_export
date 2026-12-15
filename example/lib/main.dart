@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:tilt_shine_card/tilt_shine_card.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:tilt_shine_card_export/tilt_shine_card_export.dart';
+import 'package:tilt_shine_card_export/share.dart';
 
 void main() => runApp(const ExportExampleApp());
 

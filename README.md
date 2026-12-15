@@ -7,6 +7,7 @@
 
 Export and share [`tilt_shine_card`](https://pub.dev/packages/tilt_shine_card)
 cards as **PNG**, **animated GIF** and **animated PNG**, with motion presets.
+Turn a holographic or metallic 3D card into a shareable GIF in one call.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/bibekmsd/tilt_shine_card_export/main/screenshots/recorded_spin.gif" width="300" alt="A spin recorded with recordGif.">
@@ -24,8 +25,10 @@ flutter pub add tilt_shine_card tilt_shine_card_export
 
 ## Share
 
+Sharing has its own import, which also includes everything else:
+
 ```dart
-import 'package:tilt_shine_card_export/tilt_shine_card_export.dart';
+import 'package:tilt_shine_card_export/share.dart';
 
 await controller.shareImage();                      // PNG, current angle
 await controller.shareGif(motion: CardMotion.spin()); // animated GIF
@@ -33,9 +36,14 @@ await controller.shareGif(motion: CardMotion.spin()); // animated GIF
 
 On iPad, pass `sharePositionOrigin` (the rect the share sheet points to).
 
+If you only record, import `package:tilt_shine_card_export/tilt_shine_card_export.dart`.
+That library does not use `share_plus`, so it also works in Wasm web builds.
+
 ## Record without sharing
 
 ```dart
+import 'package:tilt_shine_card_export/tilt_shine_card_export.dart';
+
 final Uint8List gif = await controller.recordGif(
   motion: CardMotion.orbit(),
   duration: const Duration(seconds: 2),

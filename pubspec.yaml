@@ -1,13 +1,14 @@
 name: tilt_shine_card_export
-description: "Export and share tilt_shine_card cards as PNG, animated GIF and animated PNG, with orbit, sway, nod and spin motion presets."
-version: 0.1.0
+description: "Record tilt_shine_card 3D cards as animated GIF or APNG and share them as PNG or GIF, with orbit, sway, nod and spin motion presets."
+version: 0.2.0
 repository: https://github.com/bibekmsd/tilt_shine_card_export
 issue_tracker: https://github.com/bibekmsd/tilt_shine_card_export/issues
 topics:
   - gif
   - export
   - share
-  - card
+  - image
+  - animation
 
 screenshots:
   - description: "A spin recorded with recordGif."
