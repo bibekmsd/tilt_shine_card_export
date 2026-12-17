@@ -15,14 +15,14 @@ screenshots:
     path: screenshots/recorded_spin.gif
 
 environment:
-  sdk: ^3.10.0
-  flutter: ">=3.38.1"
+  sdk: ^3.8.0
+  flutter: ">=3.32.0"
 
 dependencies:
   flutter:
     sdk: flutter
-  image: ^4.13.1
-  share_plus: ^13.3.1
+  image: ^4.0.17
+  share_plus: ">=11.0.0 <14.0.0"
   tilt_shine_card: ^0.1.0
 
 dev_dependencies:

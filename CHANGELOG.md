@@ -8,6 +8,11 @@
 * The share methods are now on the `TiltShineShare` extension; recording
   stays on `TiltShineExport`.
 * Clearer package description, topics and README.
+* Works with `share_plus` 11, 12 and 13 (was 13 only), so apps that use
+  packages still on an older `share_plus`, such as `chucker_flutter`, can
+  add this package.
+* Works with `image` 4.0.17 and later (was 4.13.1).
+* Minimum Flutter lowered to 3.32 (Dart 3.8), matching `tilt_shine_card`.
 
 ## 0.1.0
 

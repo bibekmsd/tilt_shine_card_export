@@ -17,8 +17,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Lowest supported version (pubspec: flutter >=3.38.1) and latest.
-        flutter: ['3.38.1', 'stable']
+        # Lowest supported version (pubspec: flutter >=3.32.0) and latest.
+        flutter: ['3.32.0', 'stable']
     steps:
       - uses: actions/checkout@v4
       # Until tilt_shine_card is on pub.dev, test against the core's main
