@@ -159,7 +159,6 @@ flutter run
 | --- | --- |
 | [`tilt_shine_card`](https://pub.dev/packages/tilt_shine_card) | The core: 3D tilt, shine, parallax, spin and PNG capture |
 | [`tilt_shine_card_sensors`](https://pub.dev/packages/tilt_shine_card_sensors) | Tilt cards with the gyroscope and accelerometer |
-| [`tilt_shine_card_export`](https://pub.dev/packages/tilt_shine_card_export) | Animated GIF and APNG export, plus sharing |
 
 ## License
 
