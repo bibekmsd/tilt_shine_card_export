@@ -127,12 +127,24 @@ All presets loop seamlessly.
 | Transparency | No (uses `background`) | Yes |
 | Size | Smaller | Larger |
 
-## Video
+## Need MP4?
 
-MP4 export is not included. Encoding H.264 needs native code on every
-platform, and the only maintained Flutter option for that is a large native
-dependency. If you need MP4, use `CardRecorder.recordFrames()` to get the raw
-frames and pass them to the video encoder of your choice.
+This package stays pure Dart so it runs on all six platforms and in Wasm
+web builds, and MP4 (H.264 or HEVC) encoding needs native code. If your
+app needs video, record raw frames and encode them yourself:
+
+```dart
+final frames = await CardRecorder(controller).recordFrames(
+  motion: CardMotion.spin(),
+  fps: 30,
+);
+// Each CardFrame has straight RGBA bytes plus width and height.
+```
+
+Then pass the frames to a device video encoder such as
+[`video_frames`](https://pub.dev/packages/video_frames) (Android, iOS and
+macOS), or to an FFmpeg-based package where its platforms and licence suit
+your app.
 
 ## Example
 
