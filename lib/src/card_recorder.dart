@@ -4,10 +4,14 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:image/image.dart' as img;
 import 'package:tilt_shine_card/tilt_shine_card.dart';
 
 import 'card_motion.dart';
+import 'encoding/animation_encoder.dart';
+import 'encoding/frame_store.dart';
+import 'encoding/frame_store_base.dart';
+
+export 'encoding/animation_encoder.dart' show CardAnimationFormat;
 
 /// One captured frame: straight (non-premultiplied) RGBA pixels.
 @immutable
@@ -89,8 +93,8 @@ class CardRecorder {
 
   final Future<void> Function() _waitForFrame;
 
-  /// The default [maxFrames]: 10 s at 20 fps. At the default size a frame is
-  /// roughly 0.5 to 1.5 MB of raw pixels; see [estimateMemory].
+  /// The default [maxFrames]: 10 s at 20 fps. At the default pixel ratio a
+  /// frame is roughly 0.5 to 1.5 MB of raw pixels; see [estimateMemory].
   static const int defaultMaxFrames = 200;
 
   /// The most frames per second a recording may use. GIF frame delays are
@@ -116,21 +120,44 @@ class CardRecorder {
     if (_busy) _cancelRequested = true;
   }
 
-  /// Approximate memory, in bytes, that raw frames of a card of logical
-  /// [cardSize] need, before encoding. Padding around the card is included
-  /// roughly.
+  /// Approximate peak memory, in bytes, of recording a card of logical
+  /// [cardSize] as [format], from capture to the finished file.
+  ///
+  /// Frames include the default capture padding: about 16% of the card's
+  /// longer side on every edge, room for perspective and a shadow. With `F`
+  /// the bytes of one raw frame (width x height x 4), `N` frames and `E`
+  /// the encoded file, the peak is about
+  ///
+  /// * `N x F`: the captured frames, held until they are encoded;
+  /// * `3 x F`: the frame being read back and its copy, plus, while
+  ///   encoding, the frame composited on the background and the copy the
+  ///   GIF ditherer makes;
+  /// * `4 x E`: the encoder's output buffer, which grows in steps of 3x, and
+  ///   the final copy at its exact size. `E` is taken as 0.5 bytes per pixel
+  ///   for GIF and 1 for APNG, about twice what typical cards produce.
+  ///
+  /// That is roughly `1.5 x N x F` for GIF and `2 x N x F` for APNG. The
+  /// images the GPU renders and any copy the share sheet makes are not
+  /// included.
   static int estimateMemory({
     required Size cardSize,
     Duration duration = const Duration(seconds: 2),
     int fps = 20,
     double pixelRatio = 1.5,
+    CardAnimationFormat format = CardAnimationFormat.gif,
   }) {
     _checkTiming(duration, fps);
-    final padded = cardSize * 1.3;
+    final pad = cardSize.longestSide * 0.16 * 2;
     final pixels =
-        (padded.width * pixelRatio).ceil() *
-        (padded.height * pixelRatio).ceil();
-    return pixels * 4 * frameCount(duration, fps);
+        ((cardSize.width + pad) * pixelRatio).ceil() *
+        ((cardSize.height + pad) * pixelRatio).ceil();
+    final frame = pixels * 4;
+    final frames = frameCount(duration, fps);
+    final encoded = switch (format) {
+      CardAnimationFormat.gif => frames * pixels ~/ 2,
+      CardAnimationFormat.apng => frames * pixels,
+    };
+    return frames * frame + 3 * frame + 4 * encoded;
   }
 
   static Future<void> _nextFrame() async {
@@ -182,18 +209,25 @@ class CardRecorder {
     _checkCount(duration, fps);
     _begin();
     try {
-      return await _capture(
+      final frames = <CardFrame>[];
+      await _capture(
         motion: motion,
         duration: duration,
         fps: fps,
         pixelRatio: pixelRatio,
         padding: padding,
-        onProgress: onProgress,
+        onProgress: (p) => onProgress?.call(p / _captureShare),
+        addFrame: (rgba, width, height) =>
+            frames.add(CardFrame(rgba, width, height)),
       );
+      return frames;
     } finally {
       _end();
     }
   }
+
+  /// The part of [onProgress] that capturing takes when recording a file.
+  static const double _captureShare = 0.8;
 
   void _checkCount(Duration duration, int fps) {
     _checkTiming(duration, fps);
@@ -206,13 +240,14 @@ class CardRecorder {
     }
   }
 
-  Future<List<CardFrame>> _capture({
+  Future<void> _capture({
     required CardMotion? motion,
     required Duration duration,
     required int fps,
     required double pixelRatio,
     required EdgeInsets? padding,
     required ValueChanged<double>? onProgress,
+    required void Function(Uint8List rgba, int width, int height) addFrame,
   }) async {
     if (_activeRecorders[controller] != null) {
       throw StateError(
@@ -226,7 +261,6 @@ class CardRecorder {
     final startTilt = controller.tilt;
     final startSpin = controller.spin;
     final wasFrozen = controller.isFrozen;
-    final frames = <CardFrame>[];
 
     controller.freeze();
     try {
@@ -256,17 +290,15 @@ class CardRecorder {
             format: ui.ImageByteFormat.rawStraightRgba,
           );
           if (data == null) throw StateError('Could not read frame $i.');
-          frames.add(
-            CardFrame(
-              data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-              image.width,
-              image.height,
-            ),
+          addFrame(
+            data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+            image.width,
+            image.height,
           );
         } finally {
           image.dispose();
         }
-        onProgress?.call((i + 1) / count * 0.8);
+        onProgress?.call((i + 1) / count * _captureShare);
       }
       _throwIfCancelled();
     } finally {
@@ -276,7 +308,6 @@ class CardRecorder {
         ..spinTo(startSpin, animate: false);
       if (!wasFrozen) controller.unfreeze(reset: false);
     }
-    return frames;
   }
 
   Future<Uint8List> _record({
@@ -293,22 +324,31 @@ class CardRecorder {
     _checkCount(duration, fps);
     _begin();
     try {
-      final frames = await _capture(
+      final store = createFrameStore();
+      await _capture(
         motion: motion,
         duration: duration,
         fps: fps,
         pixelRatio: pixelRatio,
         padding: padding,
         onProgress: onProgress,
+        addFrame: store.add,
       );
-      final bytes = await encodeFrames(
-        frames,
-        fps: fps,
-        format: format,
-        background: background,
-        dither: dither,
+      final bytes = await store.encode(
+        EncodeSettings(
+          format: format,
+          fps: fps,
+          background: background?.toARGB32(),
+          dither: dither,
+        ),
+        checkpoint: _throwIfCancelled,
+        onProgress: (fraction) {
+          if (fraction < 1) {
+            onProgress?.call(_captureShare + (1 - _captureShare) * fraction);
+          }
+        },
       );
-      // Encoding cannot be interrupted; drop the result instead.
+      // A background isolate cannot be interrupted; drop its result.
       _throwIfCancelled();
       onProgress?.call(1);
       return bytes;
@@ -320,8 +360,9 @@ class CardRecorder {
   /// Records [motion] as an animated GIF.
   ///
   /// GIF has no partial transparency, so frames are placed on [background].
-  /// Encoding runs in a background isolate on native platforms. Throws as
-  /// described for [recordFrames].
+  /// Encoding runs in a background isolate on native platforms, and on the
+  /// main thread on the web, where it can make the app stutter; see the
+  /// README. Throws as described for [recordFrames].
   Future<Uint8List> recordGif({
     CardMotion? motion,
     Duration duration = const Duration(seconds: 2),
@@ -367,21 +408,11 @@ class CardRecorder {
   );
 }
 
-/// Animated image formats supported by [encodeFrames].
-enum CardAnimationFormat {
-  /// Animated GIF: plays everywhere, 256 colours, no soft transparency.
-  gif,
-
-  /// Animated PNG: full colour and transparency; plays in browsers and most
-  /// image viewers.
-  apng,
-}
-
-/// Encodes [frames] as an animation. Runs in a background isolate where
-/// available.
+/// Encodes [frames] as an animation, in a background isolate on native
+/// platforms and on the main thread on the web. [frames] are not modified.
 ///
-/// Throws an [ArgumentError] if [frames] is empty or [fps] is not between 1
-/// and [CardRecorder.maxFps].
+/// Throws an [ArgumentError] if [frames] is empty, if they differ in size,
+/// or if [fps] is not between 1 and [CardRecorder.maxFps].
 Future<Uint8List> encodeFrames(
   List<CardFrame> frames, {
   required int fps,
@@ -391,82 +422,16 @@ Future<Uint8List> encodeFrames(
 }) async {
   if (frames.isEmpty) throw ArgumentError.value(frames, 'frames', 'is empty');
   RangeError.checkValueInInterval(fps, 1, CardRecorder.maxFps, 'fps');
-  final job = _EncodeJob(
-    frames: frames,
-    frameMs: (1000 / fps).round(),
-    format: format,
-    background: background?.toARGB32(),
-    dither: dither,
+  final FrameStore store = createFrameStore();
+  for (final f in frames) {
+    store.add(f.rgba, f.width, f.height);
+  }
+  return store.encode(
+    EncodeSettings(
+      format: format,
+      fps: fps,
+      background: background?.toARGB32(),
+      dither: dither,
+    ),
   );
-  return compute(_encode, job, debugLabel: 'tilt_shine_card_export');
-}
-
-class _EncodeJob {
-  const _EncodeJob({
-    required this.frames,
-    required this.frameMs,
-    required this.format,
-    required this.background,
-    required this.dither,
-  });
-
-  final List<CardFrame> frames;
-  final int frameMs;
-  final CardAnimationFormat format;
-  final int? background;
-  final bool dither;
-}
-
-Uint8List _encode(_EncodeJob job) {
-  final first = job.frames.first;
-  img.Image? animation;
-  for (final f in job.frames) {
-    if (f.width != first.width || f.height != first.height) {
-      throw ArgumentError('All frames must have the same size.');
-    }
-    final pixels = job.background == null
-        ? f.rgba
-        : _onBackground(f.rgba, job.background!);
-    final frame = img.Image.fromBytes(
-      width: f.width,
-      height: f.height,
-      bytes: pixels.buffer,
-      bytesOffset: pixels.offsetInBytes,
-      numChannels: 4,
-      order: img.ChannelOrder.rgba,
-    )..frameDuration = job.frameMs;
-    if (animation == null) {
-      animation = frame;
-    } else {
-      animation.addFrame(frame);
-    }
-  }
-  switch (job.format) {
-    case CardAnimationFormat.gif:
-      return img.encodeGif(
-        animation!,
-        dither: job.dither
-            ? img.DitherKernel.floydSteinberg
-            : img.DitherKernel.none,
-      );
-    case CardAnimationFormat.apng:
-      return img.encodePng(animation!);
-  }
-}
-
-/// Composites straight RGBA [rgba] over an opaque ARGB [background].
-Uint8List _onBackground(Uint8List rgba, int background) {
-  final br = (background >> 16) & 0xFF;
-  final bg = (background >> 8) & 0xFF;
-  final bb = background & 0xFF;
-  final out = Uint8List(rgba.length);
-  for (var i = 0; i < rgba.length; i += 4) {
-    final a = rgba[i + 3];
-    final ia = 255 - a;
-    out[i] = (rgba[i] * a + br * ia + 127) ~/ 255;
-    out[i + 1] = (rgba[i + 1] * a + bg * ia + 127) ~/ 255;
-    out[i + 2] = (rgba[i + 2] * a + bb * ia + 127) ~/ 255;
-    out[i + 3] = 255;
-  }
-  return out;
 }

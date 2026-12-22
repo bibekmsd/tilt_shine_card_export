@@ -16,8 +16,9 @@ import 'card_recording.dart';
 /// Each call returns a [CardRecording]: await it, or keep it to cancel.
 /// For the share sheet, import `package:tilt_shine_card_export/share.dart`.
 extension TiltShineExport on TiltShineController {
-  /// Records the card as an animated GIF. See [CardRecorder.recordGif] and
-  /// [CardRecorder.new] for the parameters and errors.
+  /// Records the card as an animated GIF. See [CardRecorder.recordGif] for the
+  /// parameters and errors, and [CardRecorder.new] for [maxFrames] and
+  /// [frameTimeout].
   CardRecording<Uint8List> recordGif({
     CardMotion? motion,
     Duration duration = const Duration(seconds: 2),
@@ -27,9 +28,14 @@ extension TiltShineExport on TiltShineController {
     Color background = const Color(0xFFFFFFFF),
     bool dither = true,
     int maxFrames = CardRecorder.defaultMaxFrames,
+    Duration frameTimeout = const Duration(seconds: 2),
     ValueChanged<double>? onProgress,
   }) {
-    final recorder = CardRecorder(this, maxFrames: maxFrames);
+    final recorder = CardRecorder(
+      this,
+      maxFrames: maxFrames,
+      frameTimeout: frameTimeout,
+    );
     return startCardRecording(
       recorder,
       () => recorder.recordGif(
@@ -45,8 +51,9 @@ extension TiltShineExport on TiltShineController {
     );
   }
 
-  /// Records the card as an animated PNG. See [CardRecorder.recordApng] and
-  /// [CardRecorder.new] for the parameters and errors.
+  /// Records the card as an animated PNG. See [CardRecorder.recordApng] for the
+  /// parameters and errors, and [CardRecorder.new] for [maxFrames] and
+  /// [frameTimeout].
   CardRecording<Uint8List> recordApng({
     CardMotion? motion,
     Duration duration = const Duration(seconds: 2),
@@ -55,9 +62,14 @@ extension TiltShineExport on TiltShineController {
     EdgeInsets? padding,
     Color? background,
     int maxFrames = CardRecorder.defaultMaxFrames,
+    Duration frameTimeout = const Duration(seconds: 2),
     ValueChanged<double>? onProgress,
   }) {
-    final recorder = CardRecorder(this, maxFrames: maxFrames);
+    final recorder = CardRecorder(
+      this,
+      maxFrames: maxFrames,
+      frameTimeout: frameTimeout,
+    );
     return startCardRecording(
       recorder,
       () => recorder.recordApng(

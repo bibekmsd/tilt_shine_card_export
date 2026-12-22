@@ -15,11 +15,23 @@ import 'card_recording.dart';
 /// await controller.shareImage();
 /// await controller.shareGif(motion: CardMotion.spin());
 /// ```
+///
+/// ## `sharePositionOrigin`
+///
+/// Always pass the global rect of the widget that opened the share sheet,
+/// for example `box.localToGlobal(Offset.zero) & box.size`. It must be
+/// non-empty and inside the app's view. On iPad the share sheet is a
+/// popover anchored to it: with `share_plus` before 13.3, which apps on
+/// Flutter before 3.38.1 get, a missing or `Rect.zero` origin, or one
+/// outside the view, fails with a `PlatformException`. Before 12.0.1 it
+/// could also crash iPhones on iOS 26. Newer versions fall back to the
+/// centre of the screen.
 extension TiltShineShare on TiltShineController {
   /// Opens the platform share sheet with a PNG of the card in its current
   /// perspective.
   ///
-  /// On iPad, pass [sharePositionOrigin]: the area the share sheet points to.
+  /// Pass [sharePositionOrigin], the area the share sheet points to; see
+  /// [TiltShineShare] for why iPads need it.
   Future<ShareResult> shareImage({
     double pixelRatio = 3,
     EdgeInsets? padding,
@@ -43,7 +55,9 @@ extension TiltShineShare on TiltShineController {
   ///
   /// Returns a [CardRecording]: [CardRecording.cancel] stops the recording,
   /// but not a share sheet that is already open. See
-  /// [CardRecorder.recordGif] for the recording parameters and errors.
+  /// [CardRecorder.recordGif] for the recording parameters and errors, and
+  /// [CardRecorder.new] for [maxFrames] and [frameTimeout]. Pass
+  /// [sharePositionOrigin] as for [shareImage].
   CardRecording<ShareResult> shareGif({
     CardMotion? motion,
     Duration duration = const Duration(seconds: 2),
@@ -53,13 +67,18 @@ extension TiltShineShare on TiltShineController {
     Color background = const Color(0xFFFFFFFF),
     bool dither = true,
     int maxFrames = CardRecorder.defaultMaxFrames,
+    Duration frameTimeout = const Duration(seconds: 2),
     String fileName = 'card.gif',
     String? text,
     String? subject,
     Rect? sharePositionOrigin,
     ValueChanged<double>? onProgress,
   }) {
-    final recorder = CardRecorder(this, maxFrames: maxFrames);
+    final recorder = CardRecorder(
+      this,
+      maxFrames: maxFrames,
+      frameTimeout: frameTimeout,
+    );
     return startCardRecording(recorder, () async {
       final gif = await recorder.recordGif(
         motion: motion,

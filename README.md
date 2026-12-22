@@ -34,7 +34,23 @@ await controller.shareImage();                      // PNG, current angle
 await controller.shareGif(motion: CardMotion.spin()); // animated GIF
 ```
 
-On iPad, pass `sharePositionOrigin` (the rect the share sheet points to).
+Pass `sharePositionOrigin`: the global rect of the button that opened the
+share sheet. It must be non-empty and inside the app's view.
+
+```dart
+final box = context.findRenderObject()! as RenderBox;
+await controller.shareImage(
+  sharePositionOrigin: box.localToGlobal(Offset.zero) & box.size,
+);
+```
+
+> **iPad (and older iOS 26 builds):** the share sheet is a popover anchored
+> to that rect. With `share_plus` before 13.3, which is what apps on Flutter
+> before 3.38.1 resolve, a missing or `Rect.zero` origin, or one outside the
+> view, makes the share fail with a `PlatformException`; before 12.0.1 it
+> could also crash iPhones on iOS 26. Newer `share_plus` falls back to the
+> centre of the screen, but an accurate origin is still the better
+> experience.
 
 If you only record, import `package:tilt_shine_card_export/tilt_shine_card_export.dart`.
 That library does not use `share_plus`, so it also works in Wasm web builds.
@@ -60,8 +76,32 @@ final Uint8List apng = await controller.recordApng(
 
 The card must be on screen while recording. It moves on its own, ignores
 touches until done, and then returns to where it was, also when recording
-fails or is cancelled. Encoding runs in a background isolate. Everything
-happens on the device; only the share sheet hands the file to other apps.
+fails or is cancelled. On Android, iOS and desktop, encoding runs in a
+background isolate; on the web it runs on the main thread (see below).
+Everything happens on the device; only the share sheet hands the file to
+other apps.
+
+GIF frame delays are in hundredths of a second, so frames at 30 fps
+alternate 3 and 4 hundredths: the animation lasts exactly as long as
+recorded, at any `fps`.
+
+### Web: encoding blocks the UI
+
+Browsers give Flutter web apps no background isolate, so GIF and APNG
+encoding runs on the main thread. The package encodes one frame at a time
+and yields between frames, so the progress bar moves and **Cancel** works,
+but each frame still blocks the UI while it is quantized and compressed.
+For reference, 40 frames of a 240x340 card at 1.5x take about 5 s to encode
+as a dithered GIF on a fast laptop with native code; on the web expect
+longer.
+
+On the web:
+
+- Pass `dither: false`. Dithering is the slowest step; it roughly halves
+  GIF encoding time.
+- Keep frames small and few: a lower `pixelRatio` (1 is fine for most
+  previews), a lower `fps` (15) and short durations.
+- APNG encodes faster than a dithered GIF but makes larger files.
 
 ### Cancelling, limits and errors
 
@@ -97,14 +137,27 @@ devices:
 ```dart
 controller.recordGif(duration: const Duration(seconds: 15), maxFrames: 300);
 CardRecorder(controller, maxFrames: 300);
-CardRecorder.estimateMemory(cardSize: const Size(240, 340)); // ~50 MB
+
+// Peak memory from capture to finished file, for the default 2 s at 20 fps
+// and 1.5x: about 89 MB as GIF, 117 MB as APNG.
+CardRecorder.estimateMemory(cardSize: const Size(240, 340));
+CardRecorder.estimateMemory(
+  cardSize: const Size(240, 340),
+  format: CardAnimationFormat.apng,
+);
 ```
+
+The estimate is deliberately on the high side. It counts the raw frames
+(about 56 MB here: 40 frames of 524x674 pixels, padding included), a few
+frames of working memory, and the encoder's output buffer, with the file
+taken at about twice the size typical cards produce. On native platforms the
+frames move to the encoding isolate without being copied.
 
 `fps` must be between 1 and 50 and `duration` positive, otherwise the call
 throws an `ArgumentError`. If the card is not repainted within
-`frameTimeout` (default 2 s), for example because the app went to the
-background, the recording throws a `TimeoutException` and the card is
-restored.
+`frameTimeout` (default 2 s, settable on `CardRecorder` and on every
+extension call), for example because the app went to the background, the
+recording throws a `TimeoutException` and the card is restored.
 
 ## Motions
 

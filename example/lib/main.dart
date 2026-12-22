@@ -35,11 +35,15 @@ class ExportPage extends StatefulWidget {
 
 class _ExportPageState extends State<ExportPage> {
   final _controller = TiltShineController();
-  final _shareButtonKey = GlobalKey();
+  final _sharePngKey = GlobalKey();
+  final _shareGifKey = GlobalKey();
   _Motion _motion = _Motion.orbit;
   CardAnimationFormat _format = CardAnimationFormat.gif;
   double _seconds = 2;
   double? _progress;
+
+  /// The recording in progress, kept so it can be cancelled.
+  CardRecording<Object?>? _recording;
 
   @override
   void dispose() {
@@ -54,45 +58,80 @@ class _ExportPageState extends State<ExportPage> {
     _Motion.nod => CardMotion.nod(),
   };
 
-  /// Where the iPad share sheet should point.
-  Rect? _shareOrigin() {
-    final box =
-        _shareButtonKey.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null) return null;
+  /// Where the share sheet should point: the button that opened it. iPads
+  /// need a non-empty rect inside the app's view; see the README.
+  Rect? _shareOrigin(GlobalKey button) {
+    final box = button.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return null;
     return box.localToGlobal(Offset.zero) & box.size;
   }
 
-  Future<void> _record() async {
-    setState(() => _progress = 0);
-    try {
-      final duration = Duration(milliseconds: (_seconds * 1000).round());
-      void onProgress(double p) {
-        if (mounted) setState(() => _progress = p);
-      }
+  void _onProgress(double p) {
+    if (mounted) setState(() => _progress = p);
+  }
 
-      final bytes = _format == CardAnimationFormat.gif
-          ? await _controller.recordGif(
+  /// Runs [recording], showing its progress and a Cancel button.
+  Future<T?> _run<T>(CardRecording<T> recording) async {
+    setState(() {
+      _progress = 0;
+      _recording = recording;
+    });
+    try {
+      return await recording;
+    } on CardRecordingCancelled {
+      _message('Cancelled.');
+      return null;
+    } catch (e) {
+      _message('Recording failed: $e');
+      return null;
+    } finally {
+      if (mounted) {
+        setState(() {
+          _progress = null;
+          _recording = null;
+        });
+      }
+    }
+  }
+
+  void _message(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _record() async {
+    final duration = Duration(milliseconds: (_seconds * 1000).round());
+    final bytes = await _run(
+      _format == CardAnimationFormat.gif
+          ? _controller.recordGif(
               motion: _cardMotion,
               duration: duration,
               background: const Color(0xFF0E1012),
-              onProgress: onProgress,
+              // On the web, encoding runs on the main thread; dithering is
+              // the slowest part.
+              dither: !kIsWeb,
+              onProgress: _onProgress,
             )
-          : await _controller.recordApng(
+          : _controller.recordApng(
               motion: _cardMotion,
               duration: duration,
-              onProgress: onProgress,
-            );
-      if (!mounted) return;
-      setState(() => _progress = null);
-      await _preview(bytes);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _progress = null);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Recording failed: $e')));
-    }
+              onProgress: _onProgress,
+            ),
+    );
+    if (bytes != null && mounted) await _preview(bytes);
   }
+
+  Future<void> _shareGif() => _run(
+    _controller.shareGif(
+      motion: _cardMotion,
+      background: const Color(0xFF0E1012),
+      dither: !kIsWeb,
+      sharePositionOrigin: _shareOrigin(_shareGifKey),
+      onProgress: _onProgress,
+    ),
+  );
 
   Future<void> _preview(Uint8List bytes) {
     final isGif = _format == CardAnimationFormat.gif;
@@ -195,9 +234,17 @@ class _ExportPageState extends State<ExportPage> {
           if (busy) ...[
             LinearProgressIndicator(value: _progress),
             const SizedBox(height: 8),
-            Text(
-              _progress! < 0.8 ? 'Recording…' : 'Encoding…',
-              textAlign: TextAlign.center,
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(_progress! < 0.8 ? 'Recording…' : 'Encoding…'),
+                const SizedBox(width: 12),
+                TextButton.icon(
+                  onPressed: _recording?.cancel,
+                  icon: const Icon(Icons.close),
+                  label: const Text('Cancel'),
+                ),
+              ],
             ),
             const SizedBox(height: 8),
           ],
@@ -212,25 +259,18 @@ class _ExportPageState extends State<ExportPage> {
                 label: const Text('Record'),
               ),
               OutlinedButton.icon(
-                key: _shareButtonKey,
+                key: _sharePngKey,
                 onPressed: busy
                     ? null
                     : () => _controller.shareImage(
-                        sharePositionOrigin: _shareOrigin(),
+                        sharePositionOrigin: _shareOrigin(_sharePngKey),
                       ),
                 icon: const Icon(Icons.image_outlined),
                 label: const Text('Share PNG'),
               ),
               OutlinedButton.icon(
-                onPressed: busy
-                    ? null
-                    : () => _controller.shareGif(
-                        motion: _cardMotion,
-                        background: const Color(0xFF0E1012),
-                        sharePositionOrigin: _shareOrigin(),
-                        onProgress: (p) =>
-                            setState(() => _progress = p >= 1 ? null : p),
-                      ),
+                key: _shareGifKey,
+                onPressed: busy ? null : _shareGif,
                 icon: const Icon(Icons.gif_box_outlined),
                 label: const Text('Share GIF'),
               ),

@@ -18,6 +18,27 @@
   with a `TimeoutException`, instead of hanging when the app is in the
   background or the card is off screen.
 * `dither` on `recordGif()` and `shareGif()`.
+* Fix: animations play at the recorded speed. GIF delays were rounded down
+  per frame (30 fps played about 10% fast); delays now follow the running
+  total, alternating 3 and 4 hundredths of a second at 30 fps. APNG delays
+  are exact too.
+* Fix: `recordFrames(onProgress:)` now ends at 1 instead of 0.8.
+* Encoding streams frame by frame instead of building every frame in
+  memory first. On native platforms frames move to the background isolate
+  as `TransferableTypedData`, without a copy; the web build uses no
+  `dart:isolate` and encodes on the main thread, yielding between frames so
+  cancelling works there during encoding too.
+* `CardRecorder.estimateMemory` now estimates the peak of the whole
+  recording, encoding included (it counted raw frames only, about a third
+  of the real peak), takes a `format`, and accounts for the actual capture
+  padding.
+* `frameTimeout` on `recordGif()`, `recordApng()` and `shareGif()`.
+* Docs: `sharePositionOrigin` requirements on iPad, and a web performance
+  section.
+* Requires `image` ^4.3.0 (was ^4.0.17): streaming APNG encoding needs
+  `PngEncoder.start` (4.2.0), and `image` 4.2.0 and older allow `archive`
+  versions that no longer compile on Dart 3.8; 4.3.0 needs `archive`
+  3.6.1 or later, which does.
 * A cancelled recording no longer captures one more frame after the cancel.
 
 ## 0.2.0

@@ -142,9 +142,22 @@ void main() {
       () => recorder.recordFrames(duration: const Duration(seconds: 20)),
       throwsArgumentError,
     );
-    final bytes = CardRecorder.estimateMemory(cardSize: const Size(240, 340));
-    // About 50 MB for 40 frames of a 240x340 card at 1.5x, with padding.
-    expect(bytes, inInclusiveRange(40e6, 60e6));
+    // 40 frames of a 240x340 card at 1.5x with padding: about 56 MB of raw
+    // frames, plus encoding.
+    const size = Size(240, 340);
+    final gif = CardRecorder.estimateMemory(cardSize: size);
+    expect(gif, inInclusiveRange(80e6, 100e6));
+    final apng = CardRecorder.estimateMemory(
+      cardSize: size,
+      format: CardAnimationFormat.apng,
+    );
+    expect(apng, inInclusiveRange(105e6, 130e6));
+    // Twice the frames, about twice the memory.
+    final longer = CardRecorder.estimateMemory(
+      cardSize: size,
+      duration: const Duration(seconds: 4),
+    );
+    expect(longer / gif, closeTo(2, 0.1));
   });
 
   testWidgets('records a card and restores it afterwards', (tester) async {
