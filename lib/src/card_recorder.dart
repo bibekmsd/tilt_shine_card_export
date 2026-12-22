@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -45,35 +46,74 @@ class CardRecordingCancelled implements Exception {
 /// ```
 ///
 /// While recording, the card ignores touch input and moves on its own; it
-/// returns to where it was afterwards. The card must be on screen.
+/// returns to where it was afterwards. The card must be on screen and the
+/// app in the foreground.
+///
+/// Only one recording at a time can move a given card, whichever
+/// [CardRecorder] or extension method started it. Starting another throws a
+/// [StateError]. The card is free again as soon as its frames are captured,
+/// while they are still being encoded.
 class CardRecorder {
   /// Creates a recorder for the card driven by [controller].
   ///
+  /// [maxFrames] limits how many frames one recording may hold, to bound
+  /// memory; see [estimateMemory]. [frameTimeout] is how long to wait for
+  /// the card to be repainted after each pose change before failing with a
+  /// [TimeoutException], for example because the app went to the
+  /// background.
+  ///
   /// [waitForFrame] waits until the card has been repainted after each pose
   /// change. The default waits for the next frame; tests can replace it.
-  CardRecorder(this.controller, {Future<void> Function()? waitForFrame})
-    : _waitForFrame = waitForFrame ?? _nextFrame;
+  CardRecorder(
+    this.controller, {
+    this.maxFrames = defaultMaxFrames,
+    this.frameTimeout = const Duration(seconds: 2),
+    Future<void> Function()? waitForFrame,
+  }) : _waitForFrame = waitForFrame ?? _nextFrame {
+    if (maxFrames < 1) {
+      throw RangeError.range(maxFrames, 1, null, 'maxFrames');
+    }
+    if (frameTimeout <= Duration.zero) {
+      throw ArgumentError.value(frameTimeout, 'frameTimeout', 'must be > 0');
+    }
+  }
 
   /// The card's controller.
   final TiltShineController controller;
 
+  /// The most frames one recording may hold.
+  final int maxFrames;
+
+  /// How long to wait for each frame before giving up.
+  final Duration frameTimeout;
+
   final Future<void> Function() _waitForFrame;
 
-  bool _recording = false;
+  /// The default [maxFrames]: 10 s at 20 fps. At the default size a frame is
+  /// roughly 0.5 to 1.5 MB of raw pixels; see [estimateMemory].
+  static const int defaultMaxFrames = 200;
+
+  /// The most frames per second a recording may use. GIF frame delays are
+  /// in hundredths of a second, and many viewers slow down anything faster.
+  static const int maxFps = 50;
+
+  // The recorder currently moving each card. An Expando holds the
+  // controller weakly, so a forgotten controller is not kept alive.
+  static final Expando<CardRecorder> _activeRecorders = Expando(
+    'tilt_shine_card_export recording',
+  );
+
+  bool _busy = false;
   bool _cancelRequested = false;
 
-  /// The most frames one recording may hold (10 s at 20 fps), to bound
-  /// memory on low-end devices. At the default size a frame is roughly
-  /// 0.5 to 1.5 MB of raw pixels; see [estimateMemory].
-  static const int maxFrames = 200;
+  /// Whether a recording is in progress, including encoding.
+  bool get isRecording => _busy;
 
-  /// Whether a recording is in progress.
-  bool get isRecording => _recording;
-
-  /// Stops the current recording. The pending call throws
-  /// [CardRecordingCancelled] and the card returns to where it was.
+  /// Stops the current recording, while capturing or encoding. The pending
+  /// call throws [CardRecordingCancelled] and the card returns to where it
+  /// was. Does nothing if no recording is in progress.
   void cancel() {
-    if (_recording) _cancelRequested = true;
+    if (_busy) _cancelRequested = true;
   }
 
   /// Approximate memory, in bytes, that raw frames of a card of logical
@@ -85,6 +125,7 @@ class CardRecorder {
     int fps = 20,
     double pixelRatio = 1.5,
   }) {
+    _checkTiming(duration, fps);
     final padded = cardSize * 1.3;
     final pixels =
         (padded.width * pixelRatio).ceil() *
@@ -101,7 +142,35 @@ class CardRecorder {
   static int frameCount(Duration duration, int fps) =>
       math.max(1, (duration.inMicroseconds * fps / 1e6).round());
 
+  static void _checkTiming(Duration duration, int fps) {
+    RangeError.checkValueInInterval(fps, 1, maxFps, 'fps');
+    if (duration <= Duration.zero) {
+      throw ArgumentError.value(duration, 'duration', 'must be > 0');
+    }
+  }
+
+  void _begin() {
+    if (_busy) throw StateError('This recorder is already recording.');
+    _busy = true;
+    _cancelRequested = false;
+  }
+
+  void _end() {
+    _busy = false;
+    _cancelRequested = false;
+  }
+
+  void _throwIfCancelled() {
+    if (_cancelRequested) throw const CardRecordingCancelled();
+  }
+
   /// Captures the frames of [motion] without encoding them.
+  ///
+  /// Throws an [ArgumentError] if [fps] is not between 1 and [maxFps], if
+  /// [duration] is not positive, or if the recording needs more than
+  /// [maxFrames] frames. Throws a [StateError] if another recording is
+  /// moving the same card, and a [TimeoutException] if a frame takes longer
+  /// than [frameTimeout].
   Future<List<CardFrame>> recordFrames({
     CardMotion? motion,
     Duration duration = const Duration(seconds: 2),
@@ -110,20 +179,50 @@ class CardRecorder {
     EdgeInsets? padding,
     ValueChanged<double>? onProgress,
   }) async {
-    assert(fps > 0 && fps <= 50, 'fps must be between 1 and 50');
-    final m = motion ?? CardMotion.orbit();
+    _checkCount(duration, fps);
+    _begin();
+    try {
+      return await _capture(
+        motion: motion,
+        duration: duration,
+        fps: fps,
+        pixelRatio: pixelRatio,
+        padding: padding,
+        onProgress: onProgress,
+      );
+    } finally {
+      _end();
+    }
+  }
+
+  void _checkCount(Duration duration, int fps) {
+    _checkTiming(duration, fps);
     final count = frameCount(duration, fps);
     if (count > maxFrames) {
       throw ArgumentError(
         '$count frames requested; the maximum is $maxFrames. '
-        'Shorten the duration or lower the fps.',
+        'Shorten the duration, lower the fps or raise maxFrames.',
       );
     }
-    if (_recording) {
-      throw StateError('This recorder is already recording.');
+  }
+
+  Future<List<CardFrame>> _capture({
+    required CardMotion? motion,
+    required Duration duration,
+    required int fps,
+    required double pixelRatio,
+    required EdgeInsets? padding,
+    required ValueChanged<double>? onProgress,
+  }) async {
+    if (_activeRecorders[controller] != null) {
+      throw StateError(
+        'Another recording is already moving this card. Wait for it to '
+        'finish or cancel it first.',
+      );
     }
-    _recording = true;
-    _cancelRequested = false;
+    _activeRecorders[controller] = this;
+    final m = motion ?? CardMotion.orbit();
+    final count = frameCount(duration, fps);
     final startTilt = controller.tilt;
     final startSpin = controller.spin;
     final wasFrozen = controller.isFrozen;
@@ -132,12 +231,21 @@ class CardRecorder {
     controller.freeze();
     try {
       for (var i = 0; i < count; i++) {
-        if (_cancelRequested) throw const CardRecordingCancelled();
+        _throwIfCancelled();
         final pose = m.poseAt(i / count);
         controller
           ..setTilt(pose.tilt, animate: false)
           ..spinTo(startSpin + pose.spin, animate: false);
-        await _waitForFrame();
+        await _waitForFrame().timeout(
+          frameTimeout,
+          onTimeout: () => throw TimeoutException(
+            'The card was not repainted within $frameTimeout. Keep it on '
+            'screen and the app in the foreground while recording.',
+            frameTimeout,
+          ),
+        );
+        // Do not capture a frame that would be thrown away.
+        _throwIfCancelled();
 
         final image = await controller.captureImage(
           pixelRatio: pixelRatio,
@@ -160,10 +268,9 @@ class CardRecorder {
         }
         onProgress?.call((i + 1) / count * 0.8);
       }
-      if (_cancelRequested) throw const CardRecordingCancelled();
+      _throwIfCancelled();
     } finally {
-      _recording = false;
-      _cancelRequested = false;
+      _activeRecorders[controller] = null;
       controller
         ..setTilt(startTilt, animate: false)
         ..spinTo(startSpin, animate: false);
@@ -172,10 +279,49 @@ class CardRecorder {
     return frames;
   }
 
+  Future<Uint8List> _record({
+    required CardMotion? motion,
+    required Duration duration,
+    required int fps,
+    required double pixelRatio,
+    required EdgeInsets? padding,
+    required ValueChanged<double>? onProgress,
+    required CardAnimationFormat format,
+    required Color? background,
+    required bool dither,
+  }) async {
+    _checkCount(duration, fps);
+    _begin();
+    try {
+      final frames = await _capture(
+        motion: motion,
+        duration: duration,
+        fps: fps,
+        pixelRatio: pixelRatio,
+        padding: padding,
+        onProgress: onProgress,
+      );
+      final bytes = await encodeFrames(
+        frames,
+        fps: fps,
+        format: format,
+        background: background,
+        dither: dither,
+      );
+      // Encoding cannot be interrupted; drop the result instead.
+      _throwIfCancelled();
+      onProgress?.call(1);
+      return bytes;
+    } finally {
+      _end();
+    }
+  }
+
   /// Records [motion] as an animated GIF.
   ///
   /// GIF has no partial transparency, so frames are placed on [background].
-  /// Encoding runs in a background isolate on native platforms.
+  /// Encoding runs in a background isolate on native platforms. Throws as
+  /// described for [recordFrames].
   Future<Uint8List> recordGif({
     CardMotion? motion,
     Duration duration = const Duration(seconds: 2),
@@ -185,28 +331,21 @@ class CardRecorder {
     Color background = const Color(0xFFFFFFFF),
     bool dither = true,
     ValueChanged<double>? onProgress,
-  }) async {
-    final frames = await recordFrames(
-      motion: motion,
-      duration: duration,
-      fps: fps,
-      pixelRatio: pixelRatio,
-      padding: padding,
-      onProgress: onProgress,
-    );
-    final bytes = await encodeFrames(
-      frames,
-      fps: fps,
-      format: CardAnimationFormat.gif,
-      background: background,
-      dither: dither,
-    );
-    onProgress?.call(1);
-    return bytes;
-  }
+  }) => _record(
+    motion: motion,
+    duration: duration,
+    fps: fps,
+    pixelRatio: pixelRatio,
+    padding: padding,
+    onProgress: onProgress,
+    format: CardAnimationFormat.gif,
+    background: background,
+    dither: dither,
+  );
 
   /// Records [motion] as an animated PNG (APNG). Unlike GIF it keeps full
-  /// colour and soft transparency, so [background] is optional.
+  /// colour and soft transparency, so [background] is optional. Throws as
+  /// described for [recordFrames].
   Future<Uint8List> recordApng({
     CardMotion? motion,
     Duration duration = const Duration(seconds: 2),
@@ -215,24 +354,17 @@ class CardRecorder {
     EdgeInsets? padding,
     Color? background,
     ValueChanged<double>? onProgress,
-  }) async {
-    final frames = await recordFrames(
-      motion: motion,
-      duration: duration,
-      fps: fps,
-      pixelRatio: pixelRatio,
-      padding: padding,
-      onProgress: onProgress,
-    );
-    final bytes = await encodeFrames(
-      frames,
-      fps: fps,
-      format: CardAnimationFormat.apng,
-      background: background,
-    );
-    onProgress?.call(1);
-    return bytes;
-  }
+  }) => _record(
+    motion: motion,
+    duration: duration,
+    fps: fps,
+    pixelRatio: pixelRatio,
+    padding: padding,
+    onProgress: onProgress,
+    format: CardAnimationFormat.apng,
+    background: background,
+    dither: false,
+  );
 }
 
 /// Animated image formats supported by [encodeFrames].
@@ -247,14 +379,18 @@ enum CardAnimationFormat {
 
 /// Encodes [frames] as an animation. Runs in a background isolate where
 /// available.
+///
+/// Throws an [ArgumentError] if [frames] is empty or [fps] is not between 1
+/// and [CardRecorder.maxFps].
 Future<Uint8List> encodeFrames(
   List<CardFrame> frames, {
   required int fps,
   CardAnimationFormat format = CardAnimationFormat.gif,
   Color? background,
   bool dither = true,
-}) {
+}) async {
   if (frames.isEmpty) throw ArgumentError.value(frames, 'frames', 'is empty');
+  RangeError.checkValueInInterval(fps, 1, CardRecorder.maxFps, 'fps');
   final job = _EncodeJob(
     frames: frames,
     frameMs: (1000 / fps).round(),

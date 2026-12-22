@@ -1,3 +1,25 @@
+## Unreleased
+
+* **Breaking:** `recordGif()` and `recordApng()` on `TiltShineController`
+  return a `CardRecording<Uint8List>`, and `shareGif()` a
+  `CardRecording<ShareResult>`. It is a `Future`, so `await` still works,
+  and it adds `cancel()` and `isCancelled`.
+* **Breaking:** `CardRecorder.maxFrames` is now an instance field set in the
+  constructor. The old static value is `CardRecorder.defaultMaxFrames`.
+  The extension methods take `maxFrames` too.
+* **Breaking:** `CardRecorder.isRecording` now stays `true` while frames are
+  encoded, and `cancel()` also works during encoding.
+* Only one recording at a time can move a card. A second one on the same
+  controller, from any recorder or extension call, throws a `StateError`.
+* `fps` outside 1 to 50 and a non-positive `duration` throw an
+  `ArgumentError` in release builds too (was an assert). `encodeFrames`
+  checks `fps` as well.
+* Each frame wait times out after `CardRecorder.frameTimeout` (default 2 s)
+  with a `TimeoutException`, instead of hanging when the app is in the
+  background or the card is off screen.
+* `dither` on `recordGif()` and `shareGif()`.
+* A cancelled recording no longer captures one more frame after the cancel.
+
 ## 0.2.0
 
 * **Breaking:** `shareImage()` and `shareGif()` moved to their own library.

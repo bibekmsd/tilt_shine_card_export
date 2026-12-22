@@ -63,20 +63,48 @@ touches until done, and then returns to where it was, also when recording
 fails or is cancelled. Encoding runs in a background isolate. Everything
 happens on the device; only the share sheet hands the file to other apps.
 
-### Cancelling and memory
+### Cancelling, limits and errors
+
+Each extension call returns a `CardRecording`. Await it like a `Future`, or
+keep it to cancel:
 
 ```dart
-final recorder = CardRecorder(controller);
-final future = recorder.recordGif();
+final recording = controller.recordGif(motion: CardMotion.spin());
 // ...
-recorder.cancel(); // future throws CardRecordingCancelled
+recording.cancel(); // the await below throws CardRecordingCancelled
 
+try {
+  final gif = await recording;
+} on CardRecordingCancelled {
+  // The card is back where it was.
+}
+```
+
+`cancel()` works while frames are captured or encoded. It does nothing once
+the file is ready, including while a share sheet opened by `shareGif` is
+showing. `CardRecorder` has the same `cancel()` for recordings it starts.
+
+Only one recording at a time can move a card. Starting another on the same
+controller throws a `StateError`, whether it comes from another
+`CardRecorder` or another extension call. The card is free again once the
+first recording's frames are captured, even while they are still encoding.
+
+Frames are kept in memory until encoded, so a recording is limited to
+`maxFrames` (default `CardRecorder.defaultMaxFrames`, 200: 10 s at 20 fps).
+Raise it on desktop, or lower `pixelRatio`, `fps` or `duration` on low-end
+devices:
+
+```dart
+controller.recordGif(duration: const Duration(seconds: 15), maxFrames: 300);
+CardRecorder(controller, maxFrames: 300);
 CardRecorder.estimateMemory(cardSize: const Size(240, 340)); // ~50 MB
 ```
 
-Frames are kept in memory until encoded, so a recording is limited to
-`CardRecorder.maxFrames` (200: 10 s at 20 fps). Lower `pixelRatio`, `fps` or
-`duration` on low-end devices.
+`fps` must be between 1 and 50 and `duration` positive, otherwise the call
+throws an `ArgumentError`. If the card is not repainted within
+`frameTimeout` (default 2 s), for example because the app went to the
+background, the recording throws a `TimeoutException` and the card is
+restored.
 
 ## Motions
 

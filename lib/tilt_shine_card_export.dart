@@ -12,4 +12,5 @@ export 'src/card_recorder.dart'
         CardRecorder,
         CardRecordingCancelled,
         encodeFrames;
+export 'src/card_recording.dart' show CardRecording;
 export 'src/record_extension.dart' show TiltShineExport;

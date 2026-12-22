@@ -4,7 +4,8 @@ import 'package:share_plus/share_plus.dart';
 import 'package:tilt_shine_card/tilt_shine_card.dart';
 
 import 'card_motion.dart';
-import 'record_extension.dart';
+import 'card_recorder.dart';
+import 'card_recording.dart';
 
 /// Share methods on [TiltShineController].
 ///
@@ -39,36 +40,46 @@ extension TiltShineShare on TiltShineController {
   }
 
   /// Records an animated GIF and opens the platform share sheet with it.
-  Future<ShareResult> shareGif({
+  ///
+  /// Returns a [CardRecording]: [CardRecording.cancel] stops the recording,
+  /// but not a share sheet that is already open. See
+  /// [CardRecorder.recordGif] for the recording parameters and errors.
+  CardRecording<ShareResult> shareGif({
     CardMotion? motion,
     Duration duration = const Duration(seconds: 2),
     int fps = 20,
     double pixelRatio = 1.5,
     EdgeInsets? padding,
     Color background = const Color(0xFFFFFFFF),
+    bool dither = true,
+    int maxFrames = CardRecorder.defaultMaxFrames,
     String fileName = 'card.gif',
     String? text,
     String? subject,
     Rect? sharePositionOrigin,
     ValueChanged<double>? onProgress,
-  }) async {
-    final gif = await recordGif(
-      motion: motion,
-      duration: duration,
-      fps: fps,
-      pixelRatio: pixelRatio,
-      padding: padding,
-      background: background,
-      onProgress: onProgress,
-    );
-    return _share(
-      gif,
-      mimeType: 'image/gif',
-      fileName: fileName,
-      text: text,
-      subject: subject,
-      sharePositionOrigin: sharePositionOrigin,
-    );
+  }) {
+    final recorder = CardRecorder(this, maxFrames: maxFrames);
+    return startCardRecording(recorder, () async {
+      final gif = await recorder.recordGif(
+        motion: motion,
+        duration: duration,
+        fps: fps,
+        pixelRatio: pixelRatio,
+        padding: padding,
+        background: background,
+        dither: dither,
+        onProgress: onProgress,
+      );
+      return _share(
+        gif,
+        mimeType: 'image/gif',
+        fileName: fileName,
+        text: text,
+        subject: subject,
+        sharePositionOrigin: sharePositionOrigin,
+      );
+    });
   }
 
   Future<ShareResult> _share(
