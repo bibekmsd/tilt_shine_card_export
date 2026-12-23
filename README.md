@@ -171,6 +171,10 @@ recording throws a `TimeoutException` and the card is restored.
 
 All presets loop seamlessly.
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/bibekmsd/tilt_shine_card_export/main/doc/media/export_modes.gif" width="640" alt="The orbit, sway, nod and spin presets side by side.">
+</p>
+
 ## GIF vs animated PNG
 
 | | GIF | Animated PNG |
@@ -179,6 +183,10 @@ All presets loop seamlessly.
 | Colours | 256 (dithered) | Full |
 | Transparency | No (uses `background`) | Yes |
 | Size | Smaller | Larger |
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/bibekmsd/tilt_shine_card_export/main/screenshots/transparency_apng_note.png" width="560" alt="Left: a recordApng frame on a checkerboard, transparent with a soft shadow. Right: a recordGif frame on a solid background.">
+</p>
 
 ## Need MP4?
 

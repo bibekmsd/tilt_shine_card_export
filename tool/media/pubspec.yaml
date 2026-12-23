@@ -1,0 +1,30 @@
+name: tilt_shine_card_export_media
+description: Renders the README and pub.dev media of tilt_shine_card_export.
+publish_to: none
+
+environment:
+  sdk: ^3.8.0
+  flutter: ">=3.32.0"
+
+# Uses the sibling checkout of tilt_shine_card, whose tool/media package has
+# the shared rendering helpers.
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_test:
+    sdk: flutter
+  tilt_shine_card: any
+  tilt_shine_card_export:
+    path: ../..
+  tilt_shine_card_media:
+    path: ../../../tilt_shine_card/tool/media
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+
+dependency_overrides:
+  tilt_shine_card:
+    path: ../../../tilt_shine_card
+
+flutter:
+  uses-material-design: true

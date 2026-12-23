@@ -13,6 +13,8 @@ topics:
 screenshots:
   - description: "A spin recorded with recordGif."
     path: screenshots/recorded_spin.gif
+  - description: "recordApng keeps transparency and soft shadows; recordGif flattens onto a solid background."
+    path: screenshots/transparency_apng_note.png
 
 environment:
   sdk: ^3.8.0
