@@ -1,45 +1,62 @@
-## Unreleased
+## 1.0.0 - 2026-12-23
 
-* **Breaking:** `recordGif()` and `recordApng()` on `TiltShineController`
-  return a `CardRecording<Uint8List>`, and `shareGif()` a
+First stable release.
+
+### Breaking changes
+
+* Requires `tilt_shine_card` ^1.0.0.
+* `recordGif()` and `recordApng()` on `TiltShineController` return a
+  `CardRecording<Uint8List>`, and `shareGif()` a
   `CardRecording<ShareResult>`. It is a `Future`, so `await` still works,
   and it adds `cancel()` and `isCancelled`.
-* **Breaking:** `CardRecorder.maxFrames` is now an instance field set in the
+* `CardRecorder.maxFrames` is now an instance field set in the
   constructor. The old static value is `CardRecorder.defaultMaxFrames`.
   The extension methods take `maxFrames` too.
-* **Breaking:** `CardRecorder.isRecording` now stays `true` while frames are
-  encoded, and `cancel()` also works during encoding.
+* `CardRecorder.isRecording` now stays `true` while frames are encoded,
+  and `cancel()` also works during encoding.
 * Only one recording at a time can move a card. A second one on the same
   controller, from any recorder or extension call, throws a `StateError`.
 * `fps` outside 1 to 50 and a non-positive `duration` throw an
   `ArgumentError` in release builds too (was an assert). `encodeFrames`
   checks `fps` as well.
-* Each frame wait times out after `CardRecorder.frameTimeout` (default 2 s)
-  with a `TimeoutException`, instead of hanging when the app is in the
-  background or the card is off screen.
-* `dither` on `recordGif()` and `shareGif()`.
-* Fix: animations play at the recorded speed. GIF delays were rounded down
-  per frame (30 fps played about 10% fast); delays now follow the running
-  total, alternating 3 and 4 hundredths of a second at 30 fps. APNG delays
-  are exact too.
-* Fix: `recordFrames(onProgress:)` now ends at 1 instead of 0.8.
-* Encoding streams frame by frame instead of building every frame in
-  memory first. On native platforms frames move to the background isolate
-  as `TransferableTypedData`, without a copy; the web build uses no
-  `dart:isolate` and encodes on the main thread, yielding between frames so
-  cancelling works there during encoding too.
-* `CardRecorder.estimateMemory` now estimates the peak of the whole
-  recording, encoding included (it counted raw frames only, about a third
-  of the real peak), takes a `format`, and accounts for the actual capture
-  padding.
-* `frameTimeout` on `recordGif()`, `recordApng()` and `shareGif()`.
-* Docs: `sharePositionOrigin` requirements on iPad, and a web performance
-  section.
 * Requires `image` ^4.3.0 (was ^4.0.17): streaming APNG encoding needs
   `PngEncoder.start` (4.2.0), and `image` 4.2.0 and older allow `archive`
   versions that no longer compile on Dart 3.8; 4.3.0 needs `archive`
   3.6.1 or later, which does.
-* A cancelled recording no longer captures one more frame after the cancel.
+
+### New
+
+* Each frame wait times out after `CardRecorder.frameTimeout` (default
+  2 s) with a `TimeoutException`, instead of hanging when the app is in
+  the background or the card is off screen. `frameTimeout` on
+  `recordGif()`, `recordApng()` and `shareGif()`.
+* `dither` on `recordGif()` and `shareGif()`.
+* `CardRecorder.estimateMemory` now estimates the peak of the whole
+  recording, encoding included (it counted raw frames only, about a third
+  of the real peak), takes a `format`, and accounts for the actual
+  capture padding.
+
+### Fixes and performance
+
+* Animations play at the recorded speed. GIF delays were rounded down
+  per frame (30 fps played about 10% fast); delays now follow the
+  running total, alternating 3 and 4 hundredths of a second at 30 fps.
+  APNG delays are exact too.
+* `recordFrames(onProgress:)` now ends at 1 instead of 0.8.
+* A cancelled recording no longer captures one more frame after the
+  cancel.
+* Encoding streams frame by frame instead of building every frame in
+  memory first. On native platforms frames move to the background
+  isolate as `TransferableTypedData`, without a copy; the web build uses
+  no `dart:isolate` and encodes on the main thread, yielding between
+  frames so cancelling works there during encoding too.
+
+### Docs
+
+* `sharePositionOrigin` requirements on iPad, and a web performance
+  section.
+* README visuals recorded with the package: the four motion presets, and
+  animated PNG transparency next to a GIF on a solid background.
 
 ## 0.2.0
 

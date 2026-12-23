@@ -1,6 +1,6 @@
 name: tilt_shine_card_export
 description: "Record tilt_shine_card 3D cards as animated GIF or APNG and share them as PNG or GIF, with orbit, sway, nod and spin motion presets."
-version: 0.2.0
+version: 1.0.0
 repository: https://github.com/bibekmsd/tilt_shine_card_export
 issue_tracker: https://github.com/bibekmsd/tilt_shine_card_export/issues
 topics:
@@ -25,7 +25,7 @@ dependencies:
     sdk: flutter
   image: ^4.3.0
   share_plus: ">=11.0.0 <14.0.0"
-  tilt_shine_card: ^0.1.0
+  tilt_shine_card: ^1.0.0
 
 dev_dependencies:
   flutter_test:
