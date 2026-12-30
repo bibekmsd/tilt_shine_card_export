@@ -31,6 +31,32 @@ class _FakeSharePlatform extends SharePlatform {
   }
 }
 
+/// Returns a fixed file, with its own MIME type.
+class _FakeEncoder implements MotionVideoEncoder {
+  int frames = 0;
+
+  @override
+  String get mimeType => 'video/webm';
+
+  @override
+  Future<void> start({
+    required int width,
+    required int height,
+    required int fps,
+    required int totalFrames,
+  }) async {}
+
+  @override
+  Future<void> addFrame(Uint8List rgbaBytes, Duration timestamp) async =>
+      frames++;
+
+  @override
+  Future<Uint8List> finish() async => Uint8List.fromList([7, 8, 9]);
+
+  @override
+  Future<void> cancel() async {}
+}
+
 const _origin = Rect.fromLTWH(10, 20, 100, 40);
 
 void main() {
@@ -109,6 +135,41 @@ void main() {
     expect(params.fileNameOverrides, ['spin.gif']);
     expect(params.sharePositionOrigin, _origin);
     expect(String.fromCharCodes(platform.files.single.take(6)), 'GIF89a');
+  });
+
+  testWidgets('shareVideo shares the encoded file', (tester) async {
+    final controller = await pumpCard(tester);
+    final encoder = _FakeEncoder();
+    final result = await drive(
+      tester,
+      controller.shareVideo(
+        encoder: encoder,
+        duration: const Duration(milliseconds: 200),
+        fps: 10,
+        pixelRatio: 1,
+        fileName: 'spin.webm',
+        text: 'Look',
+        sharePositionOrigin: _origin,
+      ),
+    );
+    expect(result.error, isNull);
+    expect(result.value!.status, ShareResultStatus.success);
+    expect(encoder.frames, 2);
+
+    final params = platform.calls.single;
+    expect(params.files!.single.mimeType, 'video/webm');
+    expect(params.fileNameOverrides, ['spin.webm']);
+    expect(params.text, 'Look');
+    expect(params.sharePositionOrigin, _origin);
+    expect(platform.files.single, [7, 8, 9]);
+  });
+
+  testWidgets('cancelling shareVideo shares nothing', (tester) async {
+    final controller = await pumpCard(tester);
+    final recording = controller.shareVideo(encoder: _FakeEncoder())..cancel();
+    final result = await drive(tester, recording);
+    expect(result.error, isA<CardRecordingCancelled>());
+    expect(platform.calls, isEmpty);
   });
 
   testWidgets('cancelling shareGif while capturing shares nothing', (

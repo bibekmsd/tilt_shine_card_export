@@ -1,3 +1,28 @@
+## 1.1.0 - Unreleased
+
+### New
+
+* MP4 video: `recordVideo()` on `TiltShineController` and `CardRecorder`,
+  and `shareVideo()` in `share.dart`. Pass an encoder: `Mp4VideoEncoder`
+  from `widget_motion_export_mp4` (Android, iOS, macOS),
+  `WebMp4VideoEncoder` from `widget_motion_export_web_mp4` (browsers), or
+  your own `MotionVideoEncoder`, which this package now exports.
+* Video streams to the encoder one frame at a time, so it is not limited by
+  `maxFrames`, and may use up to `CardRecorder.maxVideoFps` (60) fps.
+* Off-screen recording: `CardRecorder.offscreen` records a card that is never
+  shown, in every format, with its shaders and images loaded first.
+* Social media sizes: `canvas` on every recording and share method, with the
+  presets `CardCanvas.story`, `reel`, `square`, `portrait`, `landscape` and
+  `linkPreview`, safe areas and gradient backgrounds.
+* `CardRecorder.capturePng` takes a PNG in a given `CardPose`, on a canvas or
+  a background. `shareImage()` takes a `canvas` and `background` too.
+
+### Dependencies
+
+* Adds `widget_motion_export`, which is pure Dart, for the encoder
+  interface. The encoders are not dependencies: this package still runs on
+  all six platforms and needs Flutter 3.32.
+
 ## 1.0.0 - 2026-12-23
 
 First stable release.

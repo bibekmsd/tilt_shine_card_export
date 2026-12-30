@@ -6,7 +6,8 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Export and share [`tilt_shine_card`](https://pub.dev/packages/tilt_shine_card)
-cards as **PNG**, **animated GIF** and **animated PNG**, with motion presets.
+cards as **PNG**, **animated GIF**, **animated PNG** and **MP4**, with motion
+presets.
 Turn a holographic or metallic 3D card into a shareable GIF in one call.
 
 <p align="center">
@@ -16,6 +17,7 @@ Turn a holographic or metallic 3D card into a shareable GIF in one call.
 This is a separate package so the core stays dependency-free: it adds
 [`image`](https://pub.dev/packages/image) for encoding and
 [`share_plus`](https://pub.dev/packages/share_plus) for the share sheet.
+MP4 encoders are separate packages again; see [MP4 video](#mp4-video).
 
 ## Install
 
@@ -74,7 +76,8 @@ final Uint8List apng = await controller.recordApng(
 );
 ```
 
-The card must be on screen while recording. It moves on its own, ignores
+The card must be on screen while recording, unless you
+[record it off-screen](#record-a-card-that-is-not-on-screen). It moves on its own, ignores
 touches until done, and then returns to where it was, also when recording
 fails or is cancelled. On Android, iOS and desktop, encoding runs in a
 background isolate; on the web it runs on the main thread (see below).
@@ -153,7 +156,7 @@ frames of working memory, and the encoder's output buffer, with the file
 taken at about twice the size typical cards produce. On native platforms the
 frames move to the encoding isolate without being copied.
 
-`fps` must be between 1 and 50 and `duration` positive, otherwise the call
+`fps` must be between 1 and 50 (60 for video) and `duration` positive, otherwise the call
 throws an `ArgumentError`. If the card is not repainted within
 `frameTimeout` (default 2 s, settable on `CardRecorder` and on every
 extension call), for example because the app went to the background, the
@@ -175,37 +178,162 @@ All presets loop seamlessly.
   <img src="https://raw.githubusercontent.com/bibekmsd/tilt_shine_card_export/main/doc/media/export_modes.gif" width="640" alt="The orbit, sway, nod and spin presets side by side.">
 </p>
 
-## GIF vs animated PNG
+## Social media sizes
 
-| | GIF | Animated PNG |
+Pass a `CardCanvas` to any recording to get a picture of an exact size, with
+the card centred on it:
+
+```dart
+await controller.shareVideo(
+  encoder: Mp4VideoEncoder(),
+  motion: CardMotion.spin(),
+  canvas: CardCanvas.story,
+  background: Colors.black,
+);
+await controller.shareImage(canvas: CardCanvas.square, background: Colors.black);
+```
+
+| Canvas | Pixels | For |
 | --- | --- | --- |
-| Plays in | Everything, including chat apps | Browsers, most image viewers |
-| Colours | 256 (dithered) | Full |
-| Transparency | No (uses `background`) | Yes |
-| Size | Smaller | Larger |
+| `CardCanvas.story` | 1080x1920 | Instagram, Facebook and WhatsApp stories |
+| `CardCanvas.reel` | 1080x1920 | Reels, TikTok and Shorts: the card sits higher, clear of captions |
+| `CardCanvas.square` | 1080x1080 | Feed posts |
+| `CardCanvas.portrait` | 1080x1350 | Taller feed posts |
+| `CardCanvas.landscape` | 1920x1080 | YouTube, X, LinkedIn |
+| `CardCanvas.linkPreview` | 1200x630 | Link previews (Open Graph) |
+
+The card is rendered at its final size, so it is sharp however small it is in
+your app. `pixelRatio` and `padding` are not used. Change a preset, or make
+your own:
+
+```dart
+CardCanvas.story.copyWith(
+  gradient: const LinearGradient(colors: [Colors.indigo, Colors.black]),
+  cardFraction: 0.6,                           // of the safe area
+);
+const CardCanvas(1200, 1200, safeArea: EdgeInsets.all(80));
+```
+
+- **Safe areas are approximate.** They keep the card clear of the buttons and
+  captions the apps draw on top. The apps move those, so check a post, and
+  set `safeArea` if you need other margins.
+- **GIF and animated PNG get big at these sizes.** Two seconds of a story
+  hold about 330 MB of raw frames. Use MP4, or
+  `CardCanvas.story.scaled(0.5)`, which needs a quarter.
+  `CardRecorder.estimateMemory` takes a `canvas` too.
+
+## Record a card that is not on screen
+
+`CardRecorder.offscreen` builds a card, records it and throws it away, while
+the app shows something else:
+
+```dart
+final recorder = CardRecorder.offscreen(
+  size: const Size(240, 340),
+  context: context,                 // optional: its themes and text direction
+  builder: (controller) => TiltShineCard(
+    controller: controller,         // required
+    shine: const ShineConfig.holographic(),
+    child: const MyCard(),
+  ),
+);
+
+final gif = await recorder.recordGif(motion: CardMotion.orbit());
+final mp4 = await recorder.recordVideo(
+  encoder: Mp4VideoEncoder(),
+  canvas: CardCanvas.story,
+);
+final png = await recorder.capturePng(
+  pose: const CardPose(tilt: Offset(-0.5, 0.3)),
+  canvas: CardCanvas.linkPreview,
+);
+recorder.cancel(); // stops the recording in progress
+```
+
+- It has every method of a normal `CardRecorder`, and the frames look the
+  same as on screen. It does not wait for the screen's frames, so it is
+  usually faster.
+- **Shaders and images** in `Image` widgets, decorations and shine textures
+  are loaded before the first frame. If they take longer than `loadTimeout`
+  (10 s), recording throws a `TimeoutException`. Load anything else, such as
+  images a `CustomPainter` draws, yourself first.
+- **Animations inside the card stand still.** Only the card moves.
+- `builder` runs twice per recording: once to load, once to record. The card
+  is outside your widget tree, so wrap it in the providers it needs.
+- Keep the app in the foreground; some platforms stop rendering in the
+  background.
+
+`capturePng` also works for a card on screen:
+`CardRecorder(controller).capturePng(canvas: CardCanvas.square)`.
+
+## GIF, animated PNG or MP4
+
+| | GIF | Animated PNG | MP4 |
+| --- | --- | --- | --- |
+| Plays in | Everything, including chat apps | Browsers, most image viewers | Everything that plays video, social apps |
+| Colours | 256 (dithered) | Full | Full |
+| Transparency | No (uses `background`) | Yes | No (uses `background`) |
+| Loops by itself | Yes | Yes | Depends on the player |
+| Needs | Nothing more | Nothing more | An encoder package |
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/bibekmsd/tilt_shine_card_export/main/screenshots/transparency_apng_note.png" width="560" alt="Left: a recordApng frame on a checkerboard, transparent with a soft shadow. Right: a recordGif frame on a solid background.">
 </p>
 
-## Need MP4?
+## MP4 video
 
-This package stays pure Dart so it runs on all six platforms and in Wasm
-web builds, and MP4 (H.264 or HEVC) encoding needs native code. If your
-app needs video, record raw frames and encode them yourself:
+`recordVideo` hands each frame to a video encoder as it is captured. The
+encoder comes from a separate package, because video needs platform code
+and this package stays pure Dart:
+
+| Where | Add | Encoder |
+| --- | --- | --- |
+| Android, iOS, macOS | [`widget_motion_export_mp4`](https://pub.dev/packages/widget_motion_export_mp4) | `Mp4VideoEncoder()` |
+| Chrome, Edge, Safari, Firefox | [`widget_motion_export_web_mp4`](https://pub.dev/packages/widget_motion_export_web_mp4) | `WebMp4VideoEncoder()` |
+| Windows, Linux | None yet | Your own `MotionVideoEncoder` |
 
 ```dart
-final frames = await CardRecorder(controller).recordFrames(
+import 'package:tilt_shine_card_export/tilt_shine_card_export.dart';
+import 'package:widget_motion_export_mp4/widget_motion_export_mp4.dart';
+
+final Uint8List mp4 = await controller.recordVideo(
+  encoder: Mp4VideoEncoder(),    // a new one for each recording
   motion: CardMotion.spin(),
-  fps: 30,
+  duration: const Duration(seconds: 4),
+  fps: 30,                       // up to 60
+  pixelRatio: 2,
+  background: Colors.black,      // video has no transparency
 );
-// Each CardFrame has straight RGBA bytes plus width and height.
 ```
 
-Then pass the frames to a device video encoder such as
-[`video_frames`](https://pub.dev/packages/video_frames) (Android, iOS and
-macOS), or to an FFmpeg-based package where its platforms and licence suit
-your app.
+With `package:tilt_shine_card_export/share.dart`, `shareVideo` records and
+opens the share sheet:
+
+```dart
+await controller.shareVideo(
+  encoder: Mp4VideoEncoder(),
+  motion: CardMotion.spin(),
+  sharePositionOrigin: box.localToGlobal(Offset.zero) & box.size,
+);
+```
+
+Both encoder packages can be imported on every platform, so an app that
+targets mobile and web can add both and choose:
+
+```dart
+final encoder = kIsWeb ? WebMp4VideoEncoder() : Mp4VideoEncoder();
+```
+
+- **Requirements.** `widget_motion_export_mp4` needs Flutter 3.47, Android
+  7.0 (API 24), iOS 15 and macOS 12. The web encoder needs a browser with
+  WebCodecs; check `WebMp4VideoEncoder.isSupported` first.
+- **Length.** Only one raw frame is in memory at a time, so `maxFrames` does
+  not apply and long recordings are fine.
+- **Speed.** The card waits for the encoder, so a slow device takes longer
+  to record but never drops frames.
+- **Errors.** `cancel()` works as for GIF. An encoder's own errors, such as
+  `Mp4EncoderException` on an unsupported platform, reach your `await`, and
+  the card is restored.
 
 ## Example
 
@@ -214,11 +342,14 @@ cd example
 flutter run
 ```
 
+The example records MP4 in the browser (`flutter run -d chrome`).
+
 ## Related packages
 
 | Package | What it does |
 | --- | --- |
 | [`tilt_shine_card`](https://pub.dev/packages/tilt_shine_card) | The core: 3D tilt, shine, parallax, spin and PNG capture |
+| [`widget_motion_export`](https://pub.dev/packages/widget_motion_export) | Export any animated widget; defines the video encoder interface |
 | [`tilt_shine_card_sensors`](https://pub.dev/packages/tilt_shine_card_sensors) | Tilt cards with the gyroscope and accelerometer |
 
 ## License

@@ -1,6 +1,6 @@
 name: tilt_shine_card_export
-description: "Record tilt_shine_card 3D cards as animated GIF or APNG and share them as PNG or GIF, with orbit, sway, nod and spin motion presets."
-version: 1.0.0
+description: "Record tilt_shine_card 3D cards as animated GIF, APNG or MP4 video and share them, with orbit, sway, nod and spin motion presets."
+version: 1.1.0
 repository: https://github.com/bibekmsd/tilt_shine_card_export
 issue_tracker: https://github.com/bibekmsd/tilt_shine_card_export/issues
 topics:
@@ -26,6 +26,9 @@ dependencies:
   image: ^4.3.0
   share_plus: ">=11.0.0 <14.0.0"
   tilt_shine_card: ^1.0.0
+  # For the MotionVideoEncoder interface. The MP4 encoders themselves are
+  # separate packages that apps add, so this one stays pure Dart.
+  widget_motion_export: ^0.1.0
 
 dev_dependencies:
   flutter_test:
@@ -33,3 +36,6 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   # For a fake share sheet in tests; already used by share_plus 11 to 13.
   share_plus_platform_interface: ">=6.0.0 <8.0.0"
+  # For the browser test, which encodes and plays a real MP4.
+  web: ^1.1.0
+  widget_motion_export_web_mp4: ^0.1.0

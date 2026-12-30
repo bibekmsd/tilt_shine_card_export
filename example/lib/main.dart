@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:tilt_shine_card/tilt_shine_card.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:tilt_shine_card_export/share.dart';
+import 'package:widget_motion_export_web_mp4/widget_motion_export_web_mp4.dart';
 
 void main() => runApp(const ExportExampleApp());
 
@@ -26,6 +27,54 @@ class ExportExampleApp extends StatelessWidget {
 
 enum _Motion { orbit, sway, spin, nod }
 
+enum _Format {
+  gif('GIF', 'card.gif', 'image/gif'),
+  apng('Animated PNG', 'card.png', 'image/png'),
+  mp4('MP4', 'card.mp4', 'video/mp4');
+
+  const _Format(this.label, this.fileName, this.mimeType);
+
+  final String label;
+  final String fileName;
+  final String mimeType;
+}
+
+/// What the card is recorded on. `null` is just the card.
+enum _Canvas {
+  card('Card only', null),
+  square('Square', CardCanvas.square),
+  portrait('4:5', CardCanvas.portrait),
+  story('Story', CardCanvas.story),
+  reel('Reel', CardCanvas.reel);
+
+  const _Canvas(this.label, this._canvas);
+
+  final String label;
+  final CardCanvas? _canvas;
+
+  /// Half size for GIF and animated PNG, which get very large.
+  CardCanvas? forFormat(_Format format) =>
+      (format == _Format.mp4 ? _canvas : _canvas?.scaled(0.5))?.copyWith(
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF3A2E12), _background],
+        ),
+      );
+}
+
+const _background = Color(0xFF0E1012);
+
+/// Whether this example can record MP4: in browsers with WebCodecs.
+///
+/// For Android, iOS and macOS, add `widget_motion_export_mp4` (Flutter 3.47
+/// or later) and choose the encoder at run time:
+///
+/// ```dart
+/// final encoder = kIsWeb ? WebMp4VideoEncoder() : Mp4VideoEncoder();
+/// ```
+final bool _canRecordMp4 = WebMp4VideoEncoder.isSupported;
+
 class ExportPage extends StatefulWidget {
   const ExportPage({super.key});
 
@@ -38,12 +87,14 @@ class _ExportPageState extends State<ExportPage> {
   final _sharePngKey = GlobalKey();
   final _shareGifKey = GlobalKey();
   _Motion _motion = _Motion.orbit;
-  CardAnimationFormat _format = CardAnimationFormat.gif;
+  _Format _format = _Format.gif;
+  _Canvas _canvas = _Canvas.card;
+  bool _offscreen = false;
   double _seconds = 2;
   double? _progress;
 
-  /// The recording in progress, kept so it can be cancelled.
-  CardRecording<Object?>? _recording;
+  /// Cancels the recording in progress.
+  VoidCallback? _cancel;
 
   @override
   void dispose() {
@@ -70,11 +121,11 @@ class _ExportPageState extends State<ExportPage> {
     if (mounted) setState(() => _progress = p);
   }
 
-  /// Runs [recording], showing its progress and a Cancel button.
-  Future<T?> _run<T>(CardRecording<T> recording) async {
+  /// Waits for [recording], showing its progress and a Cancel button.
+  Future<T?> _run<T>(VoidCallback cancel, Future<T> recording) async {
     setState(() {
       _progress = 0;
-      _recording = recording;
+      _cancel = cancel;
     });
     try {
       return await recording;
@@ -88,7 +139,7 @@ class _ExportPageState extends State<ExportPage> {
       if (mounted) {
         setState(() {
           _progress = null;
-          _recording = null;
+          _cancel = null;
         });
       }
     }
@@ -103,47 +154,65 @@ class _ExportPageState extends State<ExportPage> {
 
   Future<void> _record() async {
     final duration = Duration(milliseconds: (_seconds * 1000).round());
-    final bytes = await _run(
-      _format == CardAnimationFormat.gif
-          ? _controller.recordGif(
-              motion: _cardMotion,
-              duration: duration,
-              background: const Color(0xFF0E1012),
-              // On the web, encoding runs on the main thread; dithering is
-              // the slowest part.
-              dither: !kIsWeb,
-              onProgress: _onProgress,
-            )
-          : _controller.recordApng(
-              motion: _cardMotion,
-              duration: duration,
-              onProgress: _onProgress,
-            ),
-    );
-    if (bytes != null && mounted) await _preview(bytes);
+    final format = _format;
+    final canvas = _canvas.forFormat(format);
+    // The same methods record a card that is not on screen.
+    final recorder = _offscreen
+        ? CardRecorder.offscreen(
+            size: _cardSize,
+            context: context,
+            builder: (controller) => _DemoCard(controller: controller),
+          )
+        : CardRecorder(_controller);
+    final bytes = await _run(recorder.cancel, switch (format) {
+      _Format.gif => recorder.recordGif(
+        motion: _cardMotion,
+        duration: duration,
+        canvas: canvas,
+        background: _background,
+        // On the web, encoding runs on the main thread; dithering is the
+        // slowest part.
+        dither: !kIsWeb,
+        onProgress: _onProgress,
+      ),
+      _Format.apng => recorder.recordApng(
+        motion: _cardMotion,
+        duration: duration,
+        canvas: canvas,
+        onProgress: _onProgress,
+      ),
+      _Format.mp4 => recorder.recordVideo(
+        encoder: WebMp4VideoEncoder(),
+        motion: _cardMotion,
+        duration: duration,
+        canvas: canvas,
+        background: _background,
+        onProgress: _onProgress,
+      ),
+    });
+    if (bytes != null && mounted) await _preview(bytes, format);
   }
 
-  Future<void> _shareGif() => _run(
-    _controller.shareGif(
+  Future<void> _shareGif() {
+    final recording = _controller.shareGif(
       motion: _cardMotion,
-      background: const Color(0xFF0E1012),
+      canvas: _canvas.forFormat(_Format.gif),
+      background: _background,
       dither: !kIsWeb,
       sharePositionOrigin: _shareOrigin(_shareGifKey),
       onProgress: _onProgress,
-    ),
-  );
+    );
+    return _run(recording.cancel, recording);
+  }
 
-  Future<void> _preview(Uint8List bytes) {
-    final isGif = _format == CardAnimationFormat.gif;
-    final name = isGif ? 'card.gif' : 'card.png';
+  Future<void> _preview(Uint8List bytes, _Format format) {
     return showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(
-          '${isGif ? 'GIF' : 'Animated PNG'} · '
-          '${(bytes.length / 1024).round()} KB',
-        ),
-        content: Image.memory(bytes, height: 360, gaplessPlayback: true),
+        title: Text('${format.label} · ${(bytes.length / 1024).round()} KB'),
+        content: format == _Format.mp4
+            ? const Text('Share or save the video to play it.')
+            : Image.memory(bytes, height: 360, gaplessPlayback: true),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -152,8 +221,8 @@ class _ExportPageState extends State<ExportPage> {
           FilledButton.icon(
             onPressed: () => SharePlusHelper.shareBytes(
               bytes,
-              name: name,
-              mimeType: isGif ? 'image/gif' : 'image/png',
+              name: format.fileName,
+              mimeType: format.mimeType,
             ),
             icon: const Icon(Icons.ios_share),
             label: const Text('Share'),
@@ -172,18 +241,9 @@ class _ExportPageState extends State<ExportPage> {
         padding: const EdgeInsets.all(24),
         children: [
           Center(
-            child: SizedBox(
-              width: 240,
-              height: 330,
-              child: TiltShineCard(
-                controller: _controller,
-                shine: const ShineConfig.gold(),
-                shadow: const ShadowConfig(),
-                spin: const SpinConfig(),
-                back: const _CardFace(back: true),
-                borderRadius: BorderRadius.circular(18),
-                child: const _CardFace(),
-              ),
+            child: SizedBox.fromSize(
+              size: _cardSize,
+              child: _DemoCard(controller: _controller),
             ),
           ),
           const SizedBox(height: 24),
@@ -201,18 +261,38 @@ class _ExportPageState extends State<ExportPage> {
             ],
           ),
           const SizedBox(height: 16),
-          SegmentedButton<CardAnimationFormat>(
-            segments: const [
-              ButtonSegment(value: CardAnimationFormat.gif, label: Text('GIF')),
-              ButtonSegment(
-                value: CardAnimationFormat.apng,
-                label: Text('Animated PNG'),
-              ),
+          SegmentedButton<_Format>(
+            segments: [
+              for (final f in _Format.values)
+                ButtonSegment(
+                  value: f,
+                  label: Text(f.label),
+                  enabled: f != _Format.mp4 || _canRecordMp4,
+                ),
             ],
             selected: {_format},
             onSelectionChanged: busy
                 ? null
                 : (s) => setState(() => _format = s.first),
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final c in _Canvas.values)
+                ChoiceChip(
+                  label: Text(c.label),
+                  selected: c == _canvas,
+                  onSelected: busy ? null : (_) => setState(() => _canvas = c),
+                ),
+            ],
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Record off-screen'),
+            subtitle: const Text('The card above stays still and usable'),
+            value: _offscreen,
+            onChanged: busy ? null : (v) => setState(() => _offscreen = v),
           ),
           Row(
             children: [
@@ -240,7 +320,7 @@ class _ExportPageState extends State<ExportPage> {
                 Text(_progress! < 0.8 ? 'Recording…' : 'Encoding…'),
                 const SizedBox(width: 12),
                 TextButton.icon(
-                  onPressed: _recording?.cancel,
+                  onPressed: _cancel,
                   icon: const Icon(Icons.close),
                   label: const Text('Cancel'),
                 ),
@@ -263,6 +343,7 @@ class _ExportPageState extends State<ExportPage> {
                 onPressed: busy
                     ? null
                     : () => _controller.shareImage(
+                        canvas: _canvas.forFormat(_Format.mp4),
                         sharePositionOrigin: _shareOrigin(_sharePngKey),
                       ),
                 icon: const Icon(Icons.image_outlined),
@@ -296,6 +377,25 @@ abstract final class SharePlusHelper {
       ),
     );
   }
+}
+
+const _cardSize = Size(240, 330);
+
+class _DemoCard extends StatelessWidget {
+  const _DemoCard({required this.controller});
+
+  final TiltShineController controller;
+
+  @override
+  Widget build(BuildContext context) => TiltShineCard(
+    controller: controller,
+    shine: const ShineConfig.gold(),
+    shadow: const ShadowConfig(),
+    spin: const SpinConfig(),
+    back: const _CardFace(back: true),
+    borderRadius: BorderRadius.circular(18),
+    child: const _CardFace(),
+  );
 }
 
 class _CardFace extends StatelessWidget {
