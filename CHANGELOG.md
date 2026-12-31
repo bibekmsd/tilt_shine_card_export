@@ -1,10 +1,9 @@
-## Unreleased
+## 1.1.1 - 2026-12-31
 
 * Fixed: frames of an off-screen recording could be smaller than those of the
   same card on screen, and cut off its corners: with an `edge`, another
-  `pivot` or a `light`, and for every card with the next version of
-  `tilt_shine_card`. They now have the padding that the installed version of
-  `tilt_shine_card` uses.
+  `pivot` or a `light`, and for every card with `tilt_shine_card` 1.3.0. They
+  now have the padding that the installed version of `tilt_shine_card` uses.
 * Needs `tilt_shine_card` 1.2.0 or later.
 
 ## 1.1.0 - 2026-12-30
