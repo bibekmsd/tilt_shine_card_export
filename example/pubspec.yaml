@@ -34,7 +34,7 @@ dependencies:
   share_plus: ">=11.0.0 <14.0.0"
   tilt_shine_card_export:
     path: ../
-  tilt_shine_card: ^1.0.0
+  tilt_shine_card: ^1.2.0
   # MP4 in browsers. On Android, iOS and macOS, use widget_motion_export_mp4,
   # which needs Flutter 3.47.
   widget_motion_export_web_mp4: ^0.1.0

@@ -25,7 +25,7 @@ dependencies:
     sdk: flutter
   image: ^4.3.0
   share_plus: ">=11.0.0 <14.0.0"
-  tilt_shine_card: ^1.0.0
+  tilt_shine_card: ^1.2.0
   # For the MotionVideoEncoder interface. The MP4 encoders themselves are
   # separate packages that apps add, so this one stays pure Dart.
   widget_motion_export: ^0.1.0

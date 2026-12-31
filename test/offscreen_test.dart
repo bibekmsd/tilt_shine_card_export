@@ -166,6 +166,50 @@ void main() {
     });
   }
 
+  for (final (name, build) in <(String, Widget Function(TiltShineController))>[
+    ('a shadow', _card),
+    (
+      'an edge',
+      (c) => TiltShineCard(
+        controller: c,
+        edge: const EdgeConfig(thickness: 30),
+        child: const ColoredBox(color: Colors.teal),
+      ),
+    ),
+    (
+      'another pivot',
+      (c) => TiltShineCard(
+        controller: c,
+        tilt: const TiltConfig(pivot: Alignment.centerRight),
+        child: const ColoredBox(color: Colors.teal),
+      ),
+    ),
+  ]) {
+    testWidgets('has the size of a recording on screen with $name', (
+      tester,
+    ) async {
+      final offscreen = await _real(
+        tester,
+        () => CardRecorder.offscreen(
+          size: _size,
+          builder: build,
+        ).recordFrames(motion: CardMotion.spin(), duration: _short),
+      );
+      final controller = TiltShineController();
+      await pumpBare(tester, build(controller));
+      final onscreen = (await drive(
+        tester,
+        CardRecorder(
+          controller,
+        ).recordFrames(motion: CardMotion.spin(), duration: _short),
+      )).value!;
+      expect(
+        [for (final f in offscreen) (f.width, f.height)],
+        [for (final f in onscreen) (f.width, f.height)],
+      );
+    });
+  }
+
   testWidgets('has the shader from the first frame', (tester) async {
     Future<Uint8List> first({required bool useShader}) async => (await _real(
       tester,

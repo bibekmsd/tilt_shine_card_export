@@ -48,6 +48,7 @@ class OffscreenCamera implements CardCamera {
   final CapturedThemes? _themes;
   final TextDirection _textDirection;
   _Stage? _stage;
+  EdgeInsets? _padding;
 
   @override
   final TiltShineController controller = TiltShineController();
@@ -159,17 +160,43 @@ class OffscreenCamera implements CardCamera {
   Future<Size> measure() async => size;
 
   @override
-  Future<ui.Image> capture({required double pixelRatio, EdgeInsets? padding}) =>
-      _stage!.capture(pixelRatio, padding ?? _defaultPadding());
+  Future<ui.Image> capture({
+    required double pixelRatio,
+    EdgeInsets? padding,
+  }) async => _stage!.capture(
+    pixelRatio,
+    padding ?? (_padding ??= await _defaultPadding()),
+  );
 
-  /// The padding `TiltShineController.captureImage` uses for this card.
-  EdgeInsets _defaultPadding() {
+  /// The padding `TiltShineController.captureImage` uses for this card. It
+  /// depends on what the card paints and on the version of the core, so a
+  /// picture has to tell. The core gives all pictures of a frozen card, as
+  /// it is here, the same size.
+  Future<EdgeInsets> _defaultPadding() async {
+    final ui.Image image;
+    try {
+      image = await controller.captureImage(pixelRatio: 1);
+    } on StateError {
+      return _padding120();
+    }
+    final padding = EdgeInsets.symmetric(
+      horizontal: (image.width - size.width.ceil()) / 2,
+      vertical: (image.height - size.height.ceil()) / 2,
+    );
+    image.dispose();
+    return padding;
+  }
+
+  /// The default padding of version 1.2.0 of the core, which cannot capture
+  /// a card outside the app's own widget tree.
+  EdgeInsets _padding120() {
     final card = _stage!.find<TiltShineCard>((c) => c.controller == controller);
     final tilt = card?.tilt ?? const TiltConfig();
-    var pad =
-        size.longestSide *
-        (0.08 + tilt.maxAngle / 300) *
-        math.max(tilt.hoverScale, 1.0);
+    final scale = math.max(tilt.hoverScale, 1.0);
+    var pad = size.longestSide * (0.08 + tilt.maxAngle / 300) * scale;
+    pad *= 1 + math.max(tilt.pivot.x.abs(), tilt.pivot.y.abs());
+    final edge = card?.edge;
+    if (edge != null) pad += edge.thickness * scale;
     final shadow = card?.shadow;
     if (shadow != null) {
       pad = math.max(
@@ -177,7 +204,7 @@ class OffscreenCamera implements CardCamera {
         shadow.blurRadius +
             shadow.spreadRadius +
             shadow.offset.distance +
-            shadow.maxShift,
+            shadow.maxShift * (card?.light == null ? 1 : 2),
       );
     }
     return EdgeInsets.all(pad.ceilToDouble());
@@ -187,6 +214,7 @@ class OffscreenCamera implements CardCamera {
   void close() {
     _stage?.dispose();
     _stage = null;
+    _padding = null;
   }
 }
 
