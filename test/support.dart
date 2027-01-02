@@ -26,7 +26,10 @@ Future<({T? value, Object? error})> drive<T>(
       },
     ),
   );
-  for (var i = 0; i < 1000 && !done; i++) {
+  // A time and not a number of tries: encoding real video in the browser takes
+  // several seconds on a slow CI machine.
+  final waited = Stopwatch()..start();
+  while (!done && waited.elapsed < const Duration(seconds: 60)) {
     await tester.pump();
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 2)),
