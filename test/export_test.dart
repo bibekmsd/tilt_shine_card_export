@@ -20,14 +20,51 @@ void main() {
       'sway': CardMotion.sway(),
       'orbit': CardMotion.orbit(),
       'nod': CardMotion.nod(),
+      'bounce': CardMotion.bounce(),
+      'float': CardMotion.float(),
+      'swing': CardMotion.swing(),
     };
     for (final e in presets.entries) {
       test('${e.key} loops seamlessly', () {
         final a = e.value.poseAt(0);
         final b = e.value.poseAt(1);
         expect((a.tilt - b.tilt).distance, lessThan(1e-9));
+        expect(a.spin, closeTo(b.spin, 1e-9));
+      });
+
+      test('${e.key} stays within the tilt range and never jumps', () {
+        var last = e.value.poseAt(0);
+        for (var i = 1; i <= 400; i++) {
+          final pose = e.value.poseAt(i / 400);
+          expect(pose.tilt.dx.abs(), lessThanOrEqualTo(1));
+          expect(pose.tilt.dy.abs(), lessThanOrEqualTo(1));
+          expect((pose.tilt - last.tilt).distance, lessThan(0.05));
+          expect((pose.spin - last.spin).abs(), lessThan(5));
+          last = pose;
+        }
       });
     }
+
+    test('bounce shrinks with every bounce', () {
+      final m = CardMotion.bounce(amplitude: 1, bounces: 3);
+      final peaks = [
+        for (var b = 0; b < 3; b++)
+          [
+            for (var i = 0; i <= 100; i++)
+              m.poseAt((b + i / 100) / 3).tilt.dy.abs(),
+          ].reduce((a, b) => a > b ? a : b),
+      ];
+      expect(peaks[0], greaterThan(peaks[1]));
+      expect(peaks[1], greaterThan(peaks[2]));
+      expect(peaks[2], greaterThan(0));
+      expect(() => CardMotion.bounce(bounces: 0), throwsArgumentError);
+    });
+
+    test('swing reaches its angle on both sides', () {
+      final m = CardMotion.swing(degrees: 30);
+      expect(m.poseAt(0.25).spin, closeTo(30, 1e-9));
+      expect(m.poseAt(0.75).spin, closeTo(-30, 1e-9));
+    });
 
     test('spin turns', () {
       final m = CardMotion.spin(turns: 2);

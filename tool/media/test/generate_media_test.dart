@@ -155,6 +155,117 @@ void main() {
     endStudio(tester);
   });
 
+  testWidgets('new_motions.gif', (tester) async {
+    const card = Size(124, 174);
+    const fps = 15;
+    const seconds = 3.0;
+    await startStudio(tester, const Size(500, 290));
+    final boundary = GlobalKey();
+    final motions = <(String, CardMotion, ShineConfig, Widget)>[
+      (
+        'bounce',
+        CardMotion.bounce(),
+        const ShineConfig.silver(),
+        const ShowcaseFace(
+          name: 'Bounce',
+          icon: Icons.sports_basketball,
+          colors: [Color(0xFF7A3B12), Color(0xFF1D120B)],
+          accent: Color(0xFFFFC48A),
+        ),
+      ),
+      (
+        'float',
+        CardMotion.float(),
+        const ShineConfig.holographic(intensity: 0.6),
+        const ShowcaseFace(
+          name: 'Float',
+          icon: Icons.cloud,
+          colors: [Color(0xFF3E4C9A), Color(0xFF151A3A)],
+          accent: Color(0xFFC9D2FF),
+        ),
+      ),
+      (
+        'swing',
+        CardMotion.swing(),
+        const ShineConfig.gold(),
+        const ShowcaseFace(
+          name: 'Swing',
+          icon: Icons.sync_alt,
+          colors: [Color(0xFF2B2416), Color(0xFF0D0D0D)],
+          accent: Color(0xFFE6C35C),
+        ),
+      ),
+    ];
+    final controllers = List.generate(
+      motions.length,
+      (_) => TiltShineController(),
+    );
+    await tester.pumpWidget(
+      stage(
+        RepaintBoundary(
+          key: boundary,
+          child: ColoredBox(
+            color: stageColor,
+            child: Center(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final (i, m) in motions.indexed)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox.fromSize(
+                            size: card,
+                            child: TiltShineCard(
+                              controller: controllers[i],
+                              tilt: const TiltConfig(maxAngle: 20),
+                              shine: m.$3,
+                              shadow: const ShadowConfig(
+                                blurRadius: 16,
+                                maxShift: 8,
+                              ),
+                              borderRadius: BorderRadius.circular(12),
+                              child: m.$4,
+                            ),
+                          ),
+                          const SizedBox(height: 22),
+                          Caption(m.$1, subtitle: 'CardMotion.${m.$1}()'),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final frames = await captureLoop(
+      tester,
+      boundary,
+      count: (fps * seconds).round(),
+      pose: (t) {
+        for (final (i, m) in motions.indexed) {
+          final pose = m.$2.poseAt(t);
+          controllers[i]
+            ..setTilt(pose.tilt, animate: false)
+            ..spinTo(pose.spin, animate: false);
+        }
+      },
+    );
+    final size = await writeGif(
+      tester,
+      '$_screenshots/new_motions.gif',
+      frames,
+      fps: fps,
+      dither: false,
+    );
+    debugPrint('new_motions.gif: ${size ~/ 1024} KB');
+    endStudio(tester);
+  });
+
   testWidgets('transparency_apng_note.png', (tester) async {
     await startStudio(tester, const Size(760, 520));
     final controller = TiltShineController();

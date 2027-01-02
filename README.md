@@ -170,12 +170,19 @@ recording throws a `TimeoutException` and the card is restored.
 | `CardMotion.sway()` | Rocks left and right |
 | `CardMotion.nod()` | Tilts toward the viewer and back |
 | `CardMotion.spin(turns: 1)` | Full spin, showing the back face if there is one |
+| `CardMotion.bounce(bounces: 3)` | Drops back and settles, as if it was tapped |
+| `CardMotion.float()` | Drifts in a slow figure of eight |
+| `CardMotion.swing(degrees: 40)` | Swings like a shop sign, leaning into it |
 | `CardMotion((t) => CardPose(...))` | Your own: `t` goes from 0 to 1 |
 
 All presets loop seamlessly.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/bibekmsd/tilt_shine_card_export/main/doc/media/export_modes.gif" width="640" alt="The orbit, sway, nod and spin presets side by side.">
+</p>
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/bibekmsd/tilt_shine_card_export/main/screenshots/new_motions.gif" width="480" alt="The bounce, float and swing presets side by side.">
 </p>
 
 ## Social media sizes

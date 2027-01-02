@@ -1,3 +1,8 @@
+## 1.2.0 - 2027-01-02
+
+* New motions: `CardMotion.bounce()`, `CardMotion.float()` and
+  `CardMotion.swing()`. Like the others, they loop seamlessly.
+
 ## 1.1.1 - 2026-12-31
 
 * Fixed: frames of an off-screen recording could be smaller than those of the

@@ -25,7 +25,7 @@ class ExportExampleApp extends StatelessWidget {
   }
 }
 
-enum _Motion { orbit, sway, spin, nod }
+enum _Motion { orbit, sway, spin, nod, bounce, float, swing }
 
 enum _Format {
   gif('GIF', 'card.gif', 'image/gif'),
@@ -107,6 +107,9 @@ class _ExportPageState extends State<ExportPage> {
     _Motion.sway => CardMotion.sway(),
     _Motion.spin => CardMotion.spin(),
     _Motion.nod => CardMotion.nod(),
+    _Motion.bounce => CardMotion.bounce(),
+    _Motion.float => CardMotion.float(),
+    _Motion.swing => CardMotion.swing(),
   };
 
   /// Where the share sheet should point: the button that opened it. iPads
